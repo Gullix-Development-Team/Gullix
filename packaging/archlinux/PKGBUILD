@@ -1,0 +1,74 @@
+pkgname=gullix-git
+pkgver=0.0.0.r0.g0000000
+pkgrel=1
+pkgdesc='Gullix terminal interface and headless P2P network core'
+arch=('x86_64' 'aarch64')
+url='https://github.com/Gullix-Development-Team/Gullix'
+license=('AGPL-3.0-or-later')
+depends=('ca-certificates' 'iproute2')
+makedepends=('git' 'go>=1.27')
+provides=('gullix-node')
+conflicts=('gullix' 'gullix-node')
+source=("$pkgname::git+https://github.com/Gullix-Development-Team/Gullix.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$srcdir/$pkgname"
+  local ver
+  ver=$(git describe --long --tags --match 'v[0-9]*' 2>/dev/null) || {
+    printf '0.0.0.r%s.g%s\n' \
+      "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+    return
+  }
+  ver=${ver#v}
+  ver=${ver//-/.}
+  printf '%s\n' "$ver" | sed -E 's/\.([0-9]+)\.g/.r\1.g/'
+}
+
+prepare() {
+  local gullix_src="$srcdir/$pkgname/gullix-source/Gullix-core-main"
+  export GOPATH="$srcdir/go"
+  export GOMODCACHE="$GOPATH/pkg/mod"
+  export GOCACHE="$srcdir/go-build"
+
+  cd "$gullix_src"
+  go mod download
+}
+
+build() {
+  local gullix_src="$srcdir/$pkgname/gullix-source/Gullix-core-main"
+  export GOPATH="$srcdir/go"
+  export GOMODCACHE="$GOPATH/pkg/mod"
+  export GOCACHE="$srcdir/go-build"
+
+  cd "$gullix_src"
+  export GOOS=linux CGO_ENABLED=0 GOPROXY=off
+
+  case "$CARCH" in
+    x86_64) export GOARCH=amd64 ;;
+    aarch64) export GOARCH=arm64 ;;
+    *) error "Unsupported architecture: $CARCH" ;;
+  esac
+
+  mkdir -p "$srcdir/build"
+  go build -trimpath -ldflags='-s -w' \
+    -o "$srcdir/build/gullix-core" .
+  go build -trimpath -ldflags='-s -w' \
+    -o "$srcdir/build/gullix-init" ./cmd/init
+  go build -trimpath -ldflags="-s -w -X main.version=$pkgver" \
+    -o "$srcdir/build/gullix-tui" ./cmd
+}
+
+package() {
+  local gullix_src="$srcdir/$pkgname/gullix-source/Gullix-core-main"
+
+  install -Dm755 "$srcdir/build/gullix-core" "$pkgdir/usr/bin/gullix-core"
+  install -Dm755 "$srcdir/build/gullix-init" "$pkgdir/usr/bin/gullix-init"
+  install -Dm755 "$srcdir/build/gullix-tui" "$pkgdir/usr/bin/gullix-tui"
+  install -Dm644 "$srcdir/$pkgname/LICENSE" \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$srcdir/$pkgname/THIRD_PARTY_NOTICES.md" \
+    "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_NOTICES.md"
+  install -Dm644 "$gullix_src/deploy/node/README.md" \
+    "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

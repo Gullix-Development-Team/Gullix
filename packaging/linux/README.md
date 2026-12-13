@@ -76,6 +76,15 @@ longer needed.
 The desktop and node packages conflict because both run a core on
 `127.0.0.1:9000`.
 
+## Arch Linux source package
+
+`packaging/archlinux/PKGBUILD` builds the Go core, initializer and TUI directly
+from the upstream Git repository. It does not include the Flutter desktop
+client. `prepare()` downloads Go modules; the build then uses `GOPROXY=off`.
+Build and install it locally with `makepkg -si` from that directory. Publishing
+the recipe to the AUR is a separate step; the existing `archlinux` package
+format above is built from release binaries and does not require the AUR.
+
 ## Output names
 
 ```text
