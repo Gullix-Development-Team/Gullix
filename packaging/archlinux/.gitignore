@@ -1,0 +1,4 @@
+/gullix-git/
+/src/
+/pkg/
+*.pkg.tar.zst
