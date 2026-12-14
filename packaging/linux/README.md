@@ -81,9 +81,15 @@ The desktop and node packages conflict because both run a core on
 `packaging/archlinux/PKGBUILD` builds the Go core, initializer and TUI directly
 from the upstream Git repository. It does not include the Flutter desktop
 client. `prepare()` downloads Go modules; the build then uses `GOPROXY=off`.
-Build and install it locally with `makepkg -si` from that directory. Publishing
-the recipe to the AUR is a separate step; the existing `archlinux` package
-format above is built from release binaries and does not require the AUR.
+On Arch Linux, run `makepkg -si` as a regular user from `packaging/archlinux`.
+After installation, run `gullix-tui`. On first launch, press `a` to create an
+identity, then press `a` again to start the core. To reuse an existing identity,
+run `gullix-tui --data-dir /path/to/identity`. The `gullix-git` package is intended
+for interactive use. For a system service that starts at boot, use the headless
+node package described above.
+
+To publish `gullix-git` to the AUR, commit `PKGBUILD` and the `.SRCINFO` generated
+by `makepkg --printsrcinfo` to the separate AUR Git repository for `gullix-git`.
 
 ## Output names
 
