@@ -4,6 +4,7 @@ package JettyNat
 
 import (
 	"core/logger"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,7 +14,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var whitelistReplaceFile = windows.NewLazySystemDLL("kernel32.dll").NewProc("ReplaceFileW")
+var whitelistReplaceFileProc = windows.NewLazySystemDLL("kernel32.dll").NewProc("ReplaceFileW")
 
 func whitelistWindowsPath(path string) (*uint16, error) {
 	absolute, err := filepath.Abs(path)
@@ -31,6 +32,10 @@ func whitelistWindowsPath(path string) (*uint16, error) {
 }
 
 func replaceWhitelistFile(temporary, destination string) error {
+	return replaceWhitelistFileWith(temporary, destination, callWhitelistReplaceFile)
+}
+
+func replaceWhitelistFileWith(temporary, destination string, replaceExisting func(target, source, recovery *uint16) error) error {
 	source, err := whitelistWindowsPath(temporary)
 	if err != nil {
 		return err
@@ -60,15 +65,31 @@ func replaceWhitelistFile(temporary, destination string) error {
 	if err != nil {
 		return err
 	}
-	// Zero flags: preserve ACL/metadata and never ignore merge errors.
-	result, _, callError := whitelistReplaceFile.Call(uintptr(unsafe.Pointer(target)), uintptr(unsafe.Pointer(source)), uintptr(unsafe.Pointer(recovery)), 0, 0, 0)
-	if result == 0 {
-		if _, err := os.Stat(backupName); err == nil {
-			return fmt.Errorf("ReplaceFileW failed: %w; whitelist recovery file: %s", callError, backupName)
+	if err := replaceExisting(target, source, recovery); err != nil {
+		replaceErr := os.NewSyscallError("ReplaceFileW", err)
+		if errors.Is(err, windows.ERROR_UNABLE_TO_MOVE_REPLACEMENT_2) {
+			// The original has been moved to recovery. Restore it only if the
+			// destination is still absent, keeping the backup if restoration fails.
+			if restoreErr := windows.MoveFileEx(recovery, target, windows.MOVEFILE_WRITE_THROUGH); restoreErr != nil {
+				return fmt.Errorf("%w; whitelist recovery file: %s; restore failed: %w", replaceErr, backupName, restoreErr)
+			}
+			return replaceErr
 		}
-		return os.NewSyscallError("ReplaceFileW", callError)
+		if _, err := os.Stat(backupName); err == nil {
+			return fmt.Errorf("%w; whitelist recovery file: %s", replaceErr, backupName)
+		}
+		return replaceErr
 	}
 	cleanupWhitelistRecovery(backupName)
+	return nil
+}
+
+func callWhitelistReplaceFile(target, source, recovery *uint16) error {
+	// Zero flags preserve ACL/metadata and do not suppress merge errors.
+	result, _, err := whitelistReplaceFileProc.Call(uintptr(unsafe.Pointer(target)), uintptr(unsafe.Pointer(source)), uintptr(unsafe.Pointer(recovery)), 0, 0, 0)
+	if result == 0 {
+		return err
+	}
 	return nil
 }
 

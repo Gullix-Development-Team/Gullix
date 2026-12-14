@@ -4,6 +4,8 @@ package JettyNat
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -149,6 +151,59 @@ func TestWhitelistReadOnlyDestinationIsNotBypassed(t *testing.T) {
 	saved, err := LoadWhitelist(path)
 	if err != nil || saved[key] != "original" {
 		t.Fatal("read-only failure changed original")
+	}
+}
+
+func TestWhitelistRecoversAfterPartialReplacement(t *testing.T) {
+	for _, concurrent := range []bool{false, true} {
+		name := "restore original"
+		if concurrent {
+			name = "keep concurrent destination and backup"
+		}
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "whitelist")
+			temporary := filepath.Join(dir, "replacement")
+			if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(temporary, []byte("pending update"), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			var backup string
+			err := replaceWhitelistFileWith(temporary, path, func(target, _, recovery *uint16) error {
+				if err := windows.MoveFileEx(target, recovery, windows.MOVEFILE_WRITE_THROUGH); err != nil {
+					t.Fatal(err)
+				}
+				backup = windows.UTF16PtrToString(recovery)
+				if concurrent {
+					if err := os.WriteFile(path, []byte("concurrent update"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return windows.ERROR_UNABLE_TO_MOVE_REPLACEMENT_2
+			})
+			if !errors.Is(err, windows.ERROR_UNABLE_TO_MOVE_REPLACEMENT_2) {
+				t.Fatalf("expected the original replacement error, got %v", err)
+			}
+
+			want := "original"
+			if concurrent {
+				want = "concurrent update"
+				if !errors.Is(err, fs.ErrExist) || !strings.Contains(err.Error(), filepath.Base(backup)) {
+					t.Fatalf("expected the restore error and backup path, got %v", err)
+				}
+				if data, err := os.ReadFile(backup); err != nil || string(data) != "original" {
+					t.Fatalf("backup = %q, err = %v", data, err)
+				}
+			} else if _, err := os.Stat(backup); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("expected the backup to be moved back to the original path, got %v", err)
+			}
+			if data, err := os.ReadFile(path); err != nil || string(data) != want {
+				t.Fatalf("whitelist = %q, want %q, err = %v", data, want, err)
+			}
+		})
 	}
 }
 
