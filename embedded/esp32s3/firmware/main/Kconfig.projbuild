@@ -1,0 +1,19 @@
+menu "T-Display S3 Node"
+
+    config NODE_WIFI_SSID
+        string "WiFi SSID"
+        default "your-ssid"
+
+    config NODE_WIFI_PASSWORD
+        string "WiFi Password"
+        default "your-password"
+
+    config NODE_TCP_PORT
+        int "TCP server port"
+        default 8888
+
+    config NODE_UDP_PORT
+        int "UDP keepalive/echo port"
+        default 8889
+
+endmenu
