@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="400" font-family="Noto Sans CJK SC, Droid Sans Fallback, sans-serif">
+<rect width="960" height="400" fill="#ffffff"/>
+<defs><marker id="arr" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 Z" fill="#e05d44"/></marker></defs>
+<text x="480" y="30" font-size="19" font-weight="bold" text-anchor="middle" fill="#1a365d">Gullix 边端桥接 · 数据流架构（已实机验证）</text>
+<rect x="20" y="70" width="168" height="92" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+<text x="104.0" y="96" font-size="15" font-weight="bold" fill="#1a365d" text-anchor="middle">本地应用</text>
+<text x="104.0" y="118" font-size="12" fill="#334155" text-anchor="middle">nc / Python</text>
+<text x="104.0" y="136" font-size="12" fill="#334155" text-anchor="middle">连接 127.0.0.1:8888</text>
+<rect x="220" y="70" width="168" height="92" rx="10" fill="#eef4fb" stroke="#2b6cb0" stroke-width="2"/>
+<text x="304.0" y="96" font-size="15" font-weight="bold" fill="#1a365d" text-anchor="middle">客户端节点</text>
+<text x="304.0" y="118" font-size="12" fill="#334155" text-anchor="middle">esp32s3-client</text>
+<text x="304.0" y="136" font-size="12" fill="#334155" text-anchor="middle">QUIC :5503</text>
+<text x="304.0" y="154" font-size="12" fill="#334155" text-anchor="middle">消费方·映射服务</text>
+<rect x="420" y="70" width="168" height="92" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+<text x="504.0" y="96" font-size="15" font-weight="bold" fill="#1a365d" text-anchor="middle">QUIC 隧道</text>
+<text x="504.0" y="118" font-size="12" fill="#334155" text-anchor="middle">加密传输</text>
+<text x="504.0" y="136" font-size="12" fill="#334155" text-anchor="middle">P2P 直连 / 打洞</text>
+<rect x="620" y="70" width="168" height="92" rx="10" fill="#eef4fb" stroke="#2b6cb0" stroke-width="2"/>
+<text x="704.0" y="96" font-size="15" font-weight="bold" fill="#1a365d" text-anchor="middle">网关节点</text>
+<text x="704.0" y="118" font-size="12" fill="#334155" text-anchor="middle">esp32s3-gw</text>
+<text x="704.0" y="136" font-size="12" fill="#334155" text-anchor="middle">QUIC :5502</text>
+<text x="704.0" y="154" font-size="12" fill="#334155" text-anchor="middle">提供方·声明服务</text>
+<rect x="800" y="70" width="168" height="92" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+<text x="884.0" y="96" font-size="15" font-weight="bold" fill="#1a365d" text-anchor="middle">ESP32-S3 板子</text>
+<text x="884.0" y="118" font-size="12" fill="#334155" text-anchor="middle">TCP 8888 / UDP 8889</text>
+<text x="884.0" y="136" font-size="12" fill="#334155" text-anchor="middle">10.18.117.254</text>
+<text x="884.0" y="154" font-size="12" fill="#334155" text-anchor="middle">WiFi 2580</text>
+<line x1="188" y1="116.0" x2="220" y2="116.0" stroke="#e05d44" stroke-width="3" marker-end="url(#arr)"/>
+<line x1="388" y1="116.0" x2="420" y2="116.0" stroke="#e05d44" stroke-width="3" marker-end="url(#arr)"/>
+<line x1="588" y1="116.0" x2="620" y2="116.0" stroke="#e05d44" stroke-width="3" marker-end="url(#arr)"/>
+<line x1="788" y1="116.0" x2="800" y2="116.0" stroke="#e05d44" stroke-width="3" marker-end="url(#arr)"/>
+<line x1="220" y1="136.0" x2="188" y2="136.0" stroke="#e05d44" stroke-width="3" marker-end="url(#arr)"/>
+<line x1="420" y1="136.0" x2="388" y2="136.0" stroke="#e05d44" stroke-width="3" marker-end="url(#arr)"/>
+<line x1="620" y1="136.0" x2="588" y2="136.0" stroke="#e05d44" stroke-width="3" marker-end="url(#arr)"/>
+<line x1="800" y1="136.0" x2="788" y2="136.0" stroke="#e05d44" stroke-width="3" marker-end="url(#arr)"/>
+<text x="480" y="158.0" font-size="12" fill="#e05d44" text-anchor="middle">双向数据流（已验证 get / echo / pong 端到端往返）</text>
+<rect x="20" y="270" width="340" height="92" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="190.0" y="296" font-size="15" font-weight="bold" fill="#1a365d" text-anchor="middle">灯塔 scpu.top:5504</text>
+<text x="190.0" y="318" font-size="12" fill="#334155" text-anchor="middle">发现 / 中继（跨公网）</text>
+<text x="190.0" y="336" font-size="12" fill="#334155" text-anchor="middle">当前阻塞：非法的挑战码格式</text>
+<text x="190.0" y="354" font-size="12" fill="#334155" text-anchor="middle">（桌面客户端 12-13 回归）</text>
+<rect x="600" y="270" width="340" height="92" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+<text x="770.0" y="296" font-size="15" font-weight="bold" fill="#1a365d" text-anchor="middle">账号服务 2t2t.top</text>
+<text x="770.0" y="318" font-size="12" fill="#334155" text-anchor="middle">账号激活 ✓（chengsheng）</text>
+<text x="770.0" y="336" font-size="12" fill="#334155" text-anchor="middle">下发灯塔候选池</text>
+<text x="770.0" y="354" font-size="12" fill="#334155" text-anchor="middle">8 座灯塔（12-11 实测连上）</text>
+<line x1="360" y1="316" x2="600" y2="316" stroke="#e05d44" stroke-width="3" marker-end="url(#arr)"/>
+<text x="480" y="386" font-size="11" fill="#64748b" text-anchor="middle">局域网路径（S3→网关→客户端）已跑通；跨公网路径（经灯塔）待作者修复认证回归</text>
+</svg>

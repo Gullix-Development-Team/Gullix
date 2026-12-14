@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="240" font-family="Noto Sans CJK SC, Droid Sans Fallback, sans-serif">
+<rect width="720" height="240" fill="#ffffff"/>
+<text x="360" y="26" font-size="17" font-weight="bold" text-anchor="middle" fill="#222">ESP32-S3 实测内存账本（运行中的边端节点）</text>
+<text x="16" y="60" font-size="13" fill="#333">片内 SRAM 动态堆 · 共 337 KiB</text>
+<rect x="16.0" y="70" width="128.1" height="34" fill="#e05d44"/>
+<text x="80.0" y="91.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">已用 77 KiB</text>
+<rect x="144.1" y="70" width="431.9" height="34" fill="#3fa34d"/>
+<text x="360.0" y="91.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">空闲 260 KiB</text>
+<rect x="16" y="70" width="560" height="34" fill="none" stroke="#444" stroke-width="1"/>
+<text x="590" y="94" font-size="12" fill="#555">已用 77 KiB (22%) · 空闲 260 KiB (77%)</text>
+<text x="16" y="140" font-size="13" fill="#333">PSRAM · 共 8 MiB</text>
+<rect x="16.0" y="150" width="2.3" height="34" fill="#e05d44"/>
+<rect x="18.3" y="150" width="557.7" height="34" fill="#3fa34d"/>
+<text x="297.2" y="171.0" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">空闲 8.0 MiB</text>
+<rect x="16" y="150" width="560" height="34" fill="none" stroke="#444" stroke-width="1"/>
+<text x="590" y="174" font-size="12" fill="#555">几乎全空闲 8.0 MiB</text>
+<text x="16" y="212" font-size="12" fill="#666">节点本体（WiFi + TCP/UDP + 屏驱动 + ADC + FreeRTOS）仅占 ~77 KiB 片内 SRAM，还有 ~260 KiB 富余；PSRAM 8 MiB 基本没动。</text>
+</svg>
