@@ -55,7 +55,16 @@ class MainActivity : FlutterActivity() {
                             result.error("core_unavailable", null, null)
                         } else {
                             try {
-                                CoreService.start(applicationContext, path) { ok -> result.success(ok) }
+                                CoreService.start(applicationContext, path) { ok, failure ->
+                                    if (failure == null) {
+                                        result.success(ok)
+                                    } else {
+                                        result.error("core_start_failed", null, mapOf(
+                                            "stage" to failure.stage,
+                                            "exitCode" to failure.exitCode,
+                                        ))
+                                    }
+                                }
                             } catch (error: RuntimeException) {
                                 Log.w(TAG, "Could not start core service", error)
                                 result.error("core_unavailable", null, null)

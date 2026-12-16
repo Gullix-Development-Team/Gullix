@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grpc/grpc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -37,7 +38,7 @@ class StartupGateway extends UninitializedGateway {
 
   @override
   final bool activated;
-  final StateError? startError;
+  StateError? startError;
   int starts = 0;
   bool running = false;
 
@@ -49,6 +50,12 @@ class StartupGateway extends UninitializedGateway {
     starts++;
     if (startError case final error?) throw error;
     running = true;
+  }
+
+  @override
+  Future<void> restart() async {
+    running = false;
+    await start();
   }
 
   @override
@@ -206,6 +213,148 @@ void main() {
     expect(gateway.starts, 1);
     expect(controller.connected, isFalse);
     expect(controller.error, contains('Device revoked'));
+  });
+
+  testWidgets('manual core startup shows the failure and allows retry', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const reason = 'Core IPC port is already in use';
+    final gateway = StartupGateway(startError: StateError(reason));
+    final controller = AppController(gateway);
+    addTearDown(controller.shutdown);
+    await controller.initialize();
+    await tester.pumpWidget(
+      GullixApp(
+        controller: controller,
+        loadRelease: () async => const ReleaseInfo(gullixVersion),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final start = find.widgetWithText(FilledButton, '启动核心');
+    final dialog = find.byType(AlertDialog);
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    expect(gateway.starts, 1);
+    expect(controller.connected, isFalse);
+    expect(find.text('核心启动失败'), findsOneWidget);
+    expect(
+      find.descendant(of: dialog, matching: find.text(reason)),
+      findsOneWidget,
+    );
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    await tester.tap(find.text('复制错误'));
+    await tester.pumpAndSettle();
+    expect(copied, contains(reason));
+
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    await controller.refresh();
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+
+    gateway.startError = null;
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    expect(gateway.starts, 2);
+    expect(controller.connected, isTrue);
+    expect(dialog, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(controller.shutdown);
+  });
+
+  testWidgets('automatic core startup shows one dialog with the failure', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({
+      'startCoreOnLaunch': true,
+      'language': 'en',
+    });
+    const reason = 'Device revoked';
+    final gateway = StartupGateway(startError: StateError(reason));
+    final controller = AppController(gateway);
+    addTearDown(controller.shutdown);
+    await tester.pumpWidget(
+      GullixApp(
+        controller: controller,
+        loadRelease: () async => const ReleaseInfo(gullixVersion),
+      ),
+    );
+    await controller.initialize();
+    await tester.pumpAndSettle();
+
+    final dialog = find.byType(AlertDialog);
+    expect(gateway.starts, 1);
+    expect(find.text('Core failed to start'), findsOneWidget);
+    expect(
+      find.descendant(of: dialog, matching: find.text(reason)),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await controller.refresh();
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    expect(gateway.starts, 1);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(controller.shutdown);
+  });
+
+  testWidgets('restarting the core shows a dialog if it fails to come back', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const reason = 'Unable to open configuration';
+    final gateway = StartupGateway()..running = true;
+    final controller = AppController(gateway);
+    addTearDown(controller.shutdown);
+    await controller.initialize();
+    await tester.pumpWidget(
+      GullixApp(
+        controller: controller,
+        loadRelease: () async => const ReleaseInfo(gullixVersion),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.connected, isTrue);
+    await tester.tap(find.byTooltip('设置').first);
+    await tester.pumpAndSettle();
+
+    gateway.startError = StateError(reason);
+    final restart = find.text('重启核心');
+    await tester.ensureVisible(restart);
+    await tester.tap(restart);
+    await tester.pumpAndSettle();
+    expect(controller.connected, isFalse);
+    expect(find.text('核心重启失败'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(reason),
+      ),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(controller.shutdown);
   });
 
   testWidgets('trusted device permissions can be granted and revoked', (

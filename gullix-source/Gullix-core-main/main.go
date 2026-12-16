@@ -24,6 +24,7 @@ import (
 	"core/logger"
 	"core/tun"
 	"core/version"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -50,18 +51,27 @@ func main() {
 	managed := flag.Bool("managed", false, "signal readiness on stdout and stop when the parent closes stdin")
 	clockNotBefore := flag.Int64("clock-not-before", 0, "wait at startup until this Unix time (zero disables waiting)")
 	flag.Parse()
+	diagnosticEvents := os.Getenv("GULLIX_DIAGNOSTIC_EVENTS") == "1"
 	if *dataDir != "" {
 		if err := os.Chdir(*dataDir); err != nil {
-			fmt.Fprintln(os.Stderr, "cannot open data directory")
+			if diagnosticEvents {
+				fmt.Fprintln(os.Stderr, "GULLIX_START_ERROR data-directory")
+			} else {
+				fmt.Fprintln(os.Stderr, "cannot open data directory")
+			}
 			os.Exit(1)
 		}
 	}
-	diagnosticEvents := os.Getenv("GULLIX_DIAGNOSTIC_EVENTS") == "1"
 	logger.InitLogger("logs/core.log", !*managed && !diagnosticEvents, diagnosticEvents)
 	logger.Sugar.Infof("核心启动: %s", version.Full())
-	err := run(*managed, *clockNotBefore)
+	startupCode, err := run(*managed, *clockNotBefore)
 	if err != nil {
-		if !diagnosticEvents {
+		if diagnosticEvents {
+			if startupCode != "" {
+				// Only the category crosses the process boundary. Full errors stay in core.log.
+				_, _ = fmt.Fprintln(os.Stderr, "GULLIX_START_ERROR", startupCode)
+			}
+		} else {
 			_, _ = fmt.Fprintf(os.Stderr, "Gullix 核心启动或运行失败：%v\n", err)
 		}
 		logger.Sync()
@@ -73,7 +83,8 @@ func main() {
 	logger.Sync()
 }
 
-func run(managed bool, clockNotBefore int64) (err error) {
+func run(managed bool, clockNotBefore int64) (startupCode string, err error) {
+	startupCode = "internal"
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("核心引擎发生致命崩溃 (Panic): %v", r)
@@ -94,19 +105,23 @@ func run(managed bool, clockNotBefore int64) (err error) {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
 	if !waitForClock(clockNotBefore, sigCh) {
-		return nil
+		return "", nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	wg, err := load.Load(ctx, cancel)
 	if err != nil {
-		return err
+		var startupErr *load.StartupError
+		if errors.As(err, &startupErr) {
+			return string(startupErr.Stage), err
+		}
+		return startupCode, err
 	}
 	if err := tun.StartPlatform(ctx); err != nil {
 		cancel()
 		wg.Wait()
-		return err
+		return "tun", err
 	}
 
 	if managed {
@@ -118,9 +133,10 @@ func run(managed bool, clockNotBefore int64) (err error) {
 		if _, err := fmt.Fprintln(os.Stdout, "GULLIX_CORE_READY"); err != nil {
 			cancel()
 			wg.Wait()
-			return err
+			return startupCode, err
 		}
 	}
+	startupCode = ""
 	select {
 	case <-sigCh:
 	case <-ctx.Done():
@@ -134,7 +150,7 @@ func run(managed bool, clockNotBefore int64) (err error) {
 		m.Cancel()
 	}
 	wg.Wait()
-	return nil
+	return "", nil
 }
 
 func waitForClock(earliest int64, stop <-chan os.Signal) bool {

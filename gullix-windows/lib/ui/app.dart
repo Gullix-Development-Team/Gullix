@@ -45,6 +45,7 @@ class _GullixShellState extends State<GullixShell> {
   bool get dark => Theme.of(context).brightness == Brightness.dark;
   Color get ink => dark ? const Color(0xFFE7EDF8) : const Color(0xFF202B42);
   bool _showingConnectionRequest = false;
+  bool _coreStartupDialogScheduled = false;
   Future<ReleaseInfo>? _releaseCheck;
   ReleaseInfo? _pendingUpdate;
   bool _showingUpdate = false;
@@ -53,14 +54,19 @@ class _GullixShellState extends State<GullixShell> {
   void initState() {
     super.initState();
     c.addListener(_scheduleConnectionRequest);
+    c.addListener(_scheduleCoreStartupDialog);
     _scheduleConnectionRequest();
+    _scheduleCoreStartupDialog();
     if (!kIsWeb && !c.gateway.demo) unawaited(_checkForUpdatesAtStartup());
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ModalRoute.isCurrentOf(context) == true) _scheduleUpdateDialog();
+    if (ModalRoute.isCurrentOf(context) == true) {
+      _scheduleCoreStartupDialog();
+      _scheduleUpdateDialog();
+    }
   }
 
   @override
@@ -68,8 +74,23 @@ class _GullixShellState extends State<GullixShell> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller == c) return;
     oldWidget.controller.removeListener(_scheduleConnectionRequest);
+    oldWidget.controller.removeListener(_scheduleCoreStartupDialog);
     c.addListener(_scheduleConnectionRequest);
+    c.addListener(_scheduleCoreStartupDialog);
     _scheduleConnectionRequest();
+    _scheduleCoreStartupDialog();
+  }
+
+  void _scheduleCoreStartupDialog() {
+    if (_coreStartupDialogScheduled || !c.hasCoreStartupFailure) return;
+    _coreStartupDialogScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _coreStartupDialogScheduled = false;
+      if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+      final failure = c.takeCoreStartupFailure();
+      if (failure != null) unawaited(showCoreStartupError(failure));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _scheduleConnectionRequest() {
@@ -96,6 +117,7 @@ class _GullixShellState extends State<GullixShell> {
   @override
   void dispose() {
     c.removeListener(_scheduleConnectionRequest);
+    c.removeListener(_scheduleCoreStartupDialog);
     search.dispose();
     super.dispose();
   }
@@ -137,6 +159,17 @@ class _GullixShellState extends State<GullixShell> {
           (c.gateway.demo ? c.tr('演示：$success', 'Demo: $success') : success),
       error: failure != null,
     );
+  }
+
+  Future<void> startCore({bool restart = false, String? success}) async {
+    if (c.busy) return;
+    success ??= restart
+        ? c.tr('核心已重新启动', 'Core restarted')
+        : c.tr('核心已启动', 'Core started');
+    final failure = await c.startCore(restart: restart, success: success);
+    if (failure == null) {
+      toast(c.gateway.demo ? c.tr('演示：$success', 'Demo: $success') : success);
+    }
   }
 
   @override
@@ -798,12 +831,7 @@ class _GullixShellState extends State<GullixShell> {
                 : backgroundCore
                 ? confirmStop
                 : () => c.gateway.initialized
-                      ? (c.gateway.activated
-                            ? perform(
-                                c.gateway.start,
-                                success: c.tr('核心已启动', 'Core started'),
-                              )
-                            : activateDevice())
+                      ? (c.gateway.activated ? startCore() : activateDevice())
                       : onboarding(),
             child: Text(
               backgroundCore

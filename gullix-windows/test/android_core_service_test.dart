@@ -15,6 +15,7 @@ void main() {
   late NativeGateway gateway;
   late MockStreamHandlerEventSink sink;
   late String state;
+  PlatformException? startupFailure;
   final calls = <String>[];
 
   setUp(() async {
@@ -29,6 +30,7 @@ void main() {
       await root.delete();
     });
     state = 'stopped';
+    startupFailure = null;
     calls.clear();
     messenger.setMockStreamHandler(
       events,
@@ -41,6 +43,7 @@ void main() {
           return state;
         case 'startCore':
           expect(call.arguments, {'dataDirectory': root.path});
+          if (startupFailure case final failure?) throw failure;
           state = 'running';
           return true;
         case 'stopCore':
@@ -84,6 +87,23 @@ void main() {
       expect(calls.where((call) => call != 'coreState'), ['startCore']);
     },
   );
+
+  test('startup returns the service failure stage and exit code', () async {
+    startupFailure = PlatformException(
+      code: 'core_start_failed',
+      details: {'stage': 'config', 'exitCode': 1},
+    );
+
+    await expectLater(
+      gateway.start(),
+      throwsA(
+        isA<CoreStartError>()
+            .having((error) => error.stage, 'stage', CoreStartStage.config)
+            .having((error) => error.exitCode, 'exit code', 1),
+      ),
+    );
+    expect(gateway.ownsProcess, isFalse);
+  });
 
   test('service forwards diagnostics, network changes and exits', () async {
     final received = gateway.events.take(3).toList();

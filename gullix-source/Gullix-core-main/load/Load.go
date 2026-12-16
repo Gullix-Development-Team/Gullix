@@ -12,10 +12,27 @@ import (
 	"sync"
 )
 
+type StartupStage string
+
+const (
+	StartupConfig           StartupStage = "config"
+	StartupNetwork          StartupStage = "network"
+	StartupControlInterface StartupStage = "control-interface"
+)
+
+type StartupError struct {
+	Stage StartupStage
+	err   error
+}
+
+func (e *StartupError) Error() string { return e.err.Error() }
+
+func (e *StartupError) Unwrap() error { return e.err }
+
 func Load(ctx context.Context, cancel context.CancelFunc) (wge *sync.WaitGroup, err error) {
 	appCfg, err := JettyNat.LoadConfig(JettyNat.ConfigPath)
 	if err != nil {
-		return nil, fmt.Errorf("加载配置文件失败: %w", err)
+		return nil, &StartupError{StartupConfig, fmt.Errorf("加载配置文件失败: %w", err)}
 	}
 
 	// A macOS helper is authorized for one running core. Wait for consent
@@ -25,7 +42,7 @@ func Load(ctx context.Context, cancel context.CancelFunc) (wge *sync.WaitGroup, 
 	}
 	m, err := JettyNat.CreatManager(appCfg)
 	if err != nil {
-		return nil, fmt.Errorf("网络引擎启动失败: %w", err)
+		return nil, &StartupError{StartupNetwork, fmt.Errorf("网络引擎启动失败: %w", err)}
 	}
 
 	var wg sync.WaitGroup
@@ -38,7 +55,7 @@ func Load(ctx context.Context, cancel context.CancelFunc) (wge *sync.WaitGroup, 
 			_ = m.QUICTransport.Close()
 		}
 		JettyNat.SetManager(nil)
-		return nil, fmt.Errorf("核心控制接口启动失败: %w", err)
+		return nil, &StartupError{StartupControlInterface, fmt.Errorf("核心控制接口启动失败: %w", err)}
 	}
 
 	wg.Add(2)

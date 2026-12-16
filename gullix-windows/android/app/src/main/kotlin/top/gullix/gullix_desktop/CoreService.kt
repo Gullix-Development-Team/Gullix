@@ -12,10 +12,13 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 /** Owns the managed process across Flutter engine recreation. State transitions run on main. */
 class CoreService : Service() {
+    data class StartFailure(val stage: String?, val exitCode: Int)
+
     private val main = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences(TAG, MODE_PRIVATE) }
     private var child: Process? = null
@@ -98,27 +101,34 @@ class CoreService : Service() {
                 }
             }
         }
-        thread(name = "Gullix diagnostics") {
+        val startStage = AtomicReference<String>()
+        val diagnostics = thread(name = "Gullix diagnostics") {
             runCatching {
                 process.errorStream.bufferedReader().forEachLine { line ->
                     if (line.startsWith("GULLIX_DIAGNOSTIC ") && line.length <= 138) {
                         main.post { if (child === process) events?.invoke(line) }
+                    } else if (line.startsWith(START_ERROR_PREFIX)) {
+                        val stage = line.removePrefix(START_ERROR_PREFIX)
+                        if (stage in startErrorStages) startStage.compareAndSet(null, stage)
                     }
                 }
             }
         }
         thread(name = "Gullix exit") {
             val code = process.waitFor()
+            // The process may exit before the diagnostics worker reads its last line.
+            diagnostics.join(250)
+            val failure = StartFailure(startStage.get(), code)
             main.post {
                 if (child === process) {
                     child = null
-                    if (stopping) finishStop() else failed(code)
+                    if (stopping) finishStop() else failed(code, failure.takeIf { readyAt == 0L })
                 }
             }
         }
     }
 
-    private fun failed(code: Int) {
+    private fun failed(code: Int, startFailure: StartFailure? = null) {
         Log.w(TAG, "Unexpected core exit: $code")
         GullixVpnService.stop()
         if (readyAt != 0L && SystemClock.elapsedRealtime() - readyAt >= 60000) attempts = 0
@@ -126,7 +136,7 @@ class CoreService : Service() {
         if (recovering && delay != null) {
             state = "starting"
             main.postDelayed({ launch() }, delay)
-        } else shutdown()
+        } else shutdown(startFailure)
         events?.invoke("GULLIX_EXIT $code")
     }
 
@@ -161,11 +171,11 @@ class CoreService : Service() {
         }
     }
 
-    private fun shutdown() {
+    private fun shutdown(startFailure: StartFailure? = null) {
         if (stopping) return
         stopping = true
         prefs.edit().remove(PATH).apply()
-        complete(false)
+        complete(false, startFailure)
         GullixVpnService.stop()
         child?.let { terminate(it) } ?: finishStop()
     }
@@ -208,25 +218,29 @@ class CoreService : Service() {
     companion object {
         private const val TAG = "GullixCore"
         private const val PATH = "directory"
+        private const val START_ERROR_PREFIX = "GULLIX_START_ERROR "
+        private val startErrorStages = setOf(
+            "data-directory", "config", "network", "control-interface", "tun", "internal",
+        )
         private val retries = longArrayOf(1000, 3000, 10000)
         private var active: CoreService? = null
-        private val waiting = mutableListOf<(Boolean) -> Unit>()
+        private val waiting = mutableListOf<(Boolean, StartFailure?) -> Unit>()
         var events: ((String) -> Unit)? = null
         var state = "stopped"
             private set
 
-        private fun complete(ok: Boolean) {
+        private fun complete(ok: Boolean, failure: StartFailure? = null) {
             val pending = waiting.toList()
             waiting.clear()
-            pending.forEach { it(ok) }
+            pending.forEach { it(ok, failure) }
         }
 
-        fun start(context: Context, path: String, done: (Boolean) -> Unit) {
+        fun start(context: Context, path: String, done: (Boolean, StartFailure?) -> Unit) {
             val prefs = context.getSharedPreferences(TAG, MODE_PRIVATE)
-            if (state != "stopped" && prefs.getString(PATH, null) != path) return done(false)
-            if (state == "running") return done(true)
+            if (state != "stopped" && prefs.getString(PATH, null) != path) return done(false, null)
+            if (state == "running") return done(true, null)
             waiting.add(done)
-            Handler(Looper.getMainLooper()).postDelayed({ if (waiting.remove(done)) done(false) }, 15000)
+            Handler(Looper.getMainLooper()).postDelayed({ if (waiting.remove(done)) done(false, null) }, 15000)
             if (state == "starting") return
             state = "starting"
             prefs.edit().putString(PATH, path).apply()

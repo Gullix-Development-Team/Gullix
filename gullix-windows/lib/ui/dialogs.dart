@@ -237,6 +237,31 @@ extension _Dialogs on _GullixShellState {
     );
   }
 
+  Future<void> showCoreStartupError(CoreStartupFailure failure) =>
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text(
+            failure.restart
+                ? c.tr('核心重启失败', 'Core failed to restart')
+                : c.tr('核心启动失败', 'Core failed to start'),
+          ),
+          content: SizedBox(width: 430, child: SelectableText(failure.message)),
+          actions: [
+            TextButton(
+              onPressed: () =>
+                  copy(failure.message, c.tr('错误信息', 'error details')),
+              child: Text(c.tr('复制错误', 'Copy error')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(c.tr('关闭', 'Close')),
+            ),
+          ],
+        ),
+      );
+
   Future<void> confirmAction(
     String title,
     String body,
@@ -316,11 +341,16 @@ extension _Dialogs on _GullixShellState {
           ? null
           : c.tr('请输入完整的 GX1- 激活 Key', 'Enter the full GX1 activation key'),
     );
-    if (key == null) return;
-    await perform(() async {
-      await c.gateway.activate(key.trim());
-      await c.gateway.start();
-    }, success: c.tr('设备已激活，核心已启动', 'Device activated and core started'));
+    if (key == null || !mounted) return;
+    final failure = await c.run(() => c.gateway.activate(key.trim()));
+    if (!mounted) return;
+    if (failure != null) {
+      toast(failure, error: true);
+      return;
+    }
+    await startCore(
+      success: c.tr('设备已激活，核心已启动', 'Device activated and core started'),
+    );
   }
 
   String? validName(String s) =>

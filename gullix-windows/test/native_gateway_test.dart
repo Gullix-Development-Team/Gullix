@@ -7,6 +7,48 @@ import 'package:gullix_desktop/core/models.dart';
 
 void main() {
   test(
+    'native startup reports a configuration failure from the Go process',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final directory = await Directory.systemTemp.createTemp(
+        'gullix-start-error-',
+      );
+      final gateway = NativeGateway(
+        directoryOverride: directory.path,
+        requireActivation: false,
+        enableLighthouses: false,
+      );
+      addTearDown(() async {
+        await gateway.dispose();
+        final log = File('${directory.path}/logs/core.log');
+        if (await log.exists()) {
+          await log.delete();
+          await log.parent.delete();
+        }
+        final config = File('${directory.path}/config/core.ini');
+        await config.delete();
+        await config.parent.delete();
+        await directory.delete();
+      });
+      await File('${directory.path}/config/core.ini')
+          .create(recursive: true)
+          .then((config) => config.writeAsString('[invalid configuration'));
+      await gateway.discover();
+      expect(gateway.initialized, isTrue);
+
+      await expectLater(
+        gateway.start(),
+        throwsA(
+          isA<CoreStartError>()
+              .having((error) => error.stage, 'stage', CoreStartStage.config)
+              .having((error) => error.exitCode, 'exit code', 1),
+        ),
+      );
+      expect(gateway.ownsProcess, isFalse);
+    },
+    skip: Platform.environment['GULLIX_NATIVE_SMOKE'] != '1',
+  );
+  test(
     'native Dart adapter initializes, pins TLS, streams and controls the real Go process',
     () async {
       SharedPreferences.setMockInitialValues({});

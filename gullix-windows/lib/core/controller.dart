@@ -35,6 +35,7 @@ enum OverviewRatio {
 }
 
 typedef OverviewSize = ({OverviewWidth width, OverviewRatio ratio});
+typedef CoreStartupFailure = ({String message, bool restart});
 
 class AppController extends ChangeNotifier {
   AppController(this.gateway, {this.diagnostics});
@@ -58,6 +59,15 @@ class AppController extends ChangeNotifier {
       ? '灯塔 · 连接中'
       : '灯塔 · 暂不可用';
   String? error;
+  CoreStartupFailure? _coreStartupFailure;
+  bool get hasCoreStartupFailure => _coreStartupFailure != null;
+
+  CoreStartupFailure? takeCoreStartupFailure() {
+    final failure = _coreStartupFailure;
+    _coreStartupFailure = null;
+    return failure;
+  }
+
   double up = 0, down = 0;
   final List<double> history = List.filled(45, 0, growable: true);
   final List<Activity> activities = [];
@@ -260,8 +270,7 @@ class AppController extends ChangeNotifier {
         if (!_disposed) notifyListeners();
       });
       if (startCoreOnLaunch && canStartCoreOnLaunch) {
-        final failure = await run(
-          gateway.start,
+        final failure = await startCore(
           success: tr('已自动启动本地核心', 'Local core started automatically'),
         );
         if (!connected && failure != null) error = failure;
@@ -340,7 +349,18 @@ class AppController extends ChangeNotifier {
     );
   }
 
-  Future<String?> run(Future<void> Function() task, {String? success}) async {
+  Future<String?> startCore({bool restart = false, String? success}) => run(
+    restart ? gateway.restart : gateway.start,
+    success: success,
+    onFailure: (message) =>
+        _coreStartupFailure = (message: message, restart: restart),
+  );
+
+  Future<String?> run(
+    Future<void> Function() task, {
+    String? success,
+    void Function(String)? onFailure,
+  }) async {
     if (busy) return '另一个操作正在进行，请稍候';
     busy = true;
     notifyListeners();
@@ -351,7 +371,10 @@ class AppController extends ChangeNotifier {
     } catch (e, stack) {
       failure = localizedError(e);
       addActivity(failure, error: true);
-      if (!_disposed) notifyListeners();
+      if (!_disposed) {
+        onFailure?.call(failure);
+        notifyListeners();
+      }
       if (e is Error && e is! StateError ||
           e is CoreStartTimeout ||
           e is CoreCommunicationError ||
@@ -412,6 +435,48 @@ class AppController extends ChangeNotifier {
   String localizedError(Object error) {
     if (error is GrpcError && error.code == StatusCode.unimplemented) {
       return tr('核心版本过旧，请更新到配套核心。', 'Update to the bundled Gullix core.');
+    }
+    if (error is CoreStartError) {
+      final message = switch (error.stage) {
+        CoreStartStage.dataDirectory => tr(
+          '无法打开核心数据目录。请检查目录是否存在，以及 Gullix 是否有权访问。',
+          'The core could not open its data directory. Check that it exists and Gullix can access it.',
+        ),
+        CoreStartStage.config => tr(
+          '无法加载核心配置。请检查数据目录中的 config/core.ini。',
+          'The core could not load its configuration. Check config/core.ini in the data directory.',
+        ),
+        CoreStartStage.network => tr(
+          '网络引擎无法启动。请检查配置的网络地址和监听端口是否可用。',
+          'The networking engine could not start. Check that the configured address and listening port are available.',
+        ),
+        CoreStartStage.controlInterface => tr(
+          '本地控制接口无法启动。请检查控制端口是否被占用，以及数据目录是否可写。',
+          'The local control interface could not start. Check whether the control port is in use and the data directory is writable.',
+        ),
+        CoreStartStage.tun => tr(
+          '虚拟网卡初始化失败。请查看活动与诊断后重试。',
+          'Virtual network adapter initialization failed. Check Activity and diagnostics and try again.',
+        ),
+        CoreStartStage.internal => tr(
+          '核心在初始化时发生内部错误。详细记录见数据目录中的 logs/core.log。',
+          'The core encountered an internal error during initialization. See logs/core.log in the data directory for details.',
+        ),
+        null =>
+          error.exitCode == null
+              ? tr(
+                  '核心未能启动。请查看活动与诊断后重试。',
+                  'The core could not start. Check Activity and diagnostics and try again.',
+                )
+              : tr(
+                  '核心在就绪前退出。详细记录见数据目录中的 logs/core.log。',
+                  'The core exited before it was ready. See logs/core.log in the data directory for details.',
+                ),
+      };
+      final code = error.exitCode;
+      return code == null
+          ? message
+          : '$message\n\n${tr('退出代码：$code', 'Exit code: $code')}';
     }
     if (error is CoreStartTimeout) {
       return tr(

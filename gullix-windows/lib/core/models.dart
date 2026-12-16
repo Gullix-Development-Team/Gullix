@@ -215,6 +215,28 @@ class CoreStartTimeout implements Exception {
   const CoreStartTimeout();
 }
 
+enum CoreStartStage {
+  dataDirectory('data-directory'),
+  config('config'),
+  network('network'),
+  controlInterface('control-interface'),
+  tun('tun'),
+  internal('internal');
+
+  const CoreStartStage(this.code);
+  final String code;
+
+  static CoreStartStage? fromCode(Object? code) =>
+      values.where((stage) => stage.code == code).firstOrNull;
+}
+
+class CoreStartError implements Exception {
+  const CoreStartError({this.stage, this.exitCode});
+
+  final CoreStartStage? stage;
+  final int? exitCode;
+}
+
 class CoreCommunicationError implements Exception {
   const CoreCommunicationError();
 }

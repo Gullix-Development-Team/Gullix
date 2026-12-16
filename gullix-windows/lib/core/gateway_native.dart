@@ -697,11 +697,30 @@ class NativeGateway with LighthouseManagement implements CoreGateway {
     _process = process;
     // Drain both pipes; raw process text may contain sensitive operational data.
     process.stdout.drain<void>();
-    process.stderr
+    CoreStartStage? startupStage;
+    const startErrorMarker = 'GULLIX_START_ERROR ';
+    final stderrDone = process.stderr
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
-        .listen(_onDiagnostic);
+        .forEach((line) {
+          if (line.startsWith(startErrorMarker)) {
+            startupStage ??= CoreStartStage.fromCode(
+              line.substring(startErrorMarker.length),
+            );
+          } else {
+            _onDiagnostic(line);
+          }
+        })
+        .catchError((Object error) {
+          developer.log(
+            'Core stderr unavailable',
+            name: 'gullix.core',
+            error: error,
+          );
+        });
+    int? exitCode;
     process.exitCode.then((code) {
+      exitCode = code;
       if (identical(_process, process)) {
         _process = null;
         if (!_disposed) {
@@ -720,13 +739,25 @@ class NativeGateway with LighthouseManagement implements CoreGateway {
     Object? last;
     for (var i = 0; i < 30; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 250));
-      if (_process == null) throw StateError('核心启动失败，请查看数据目录中的 logs/core.log');
+      if (_disposed) return;
+      if (exitCode != null) break;
       try {
         await _attach();
-        return;
+        if (exitCode == null) return;
+        break;
       } catch (e) {
         last = e;
       }
+    }
+    if (_disposed) return;
+    if (exitCode != null) {
+      // Process exit can arrive before the last stderr line is delivered.
+      await stderrDone.timeout(
+        const Duration(milliseconds: 500),
+        onTimeout: () {},
+      );
+      if (_disposed) return;
+      throw CoreStartError(stage: startupStage, exitCode: exitCode);
     }
     developer.log(
       'Core IPC did not become ready',
@@ -743,12 +774,21 @@ class NativeGateway with LighthouseManagement implements CoreGateway {
         final ready = await _androidRuntime!
             .invokeMethod<bool>('startCore', {'dataDirectory': _directory})
             .timeout(const Duration(seconds: 18));
-        if (ready != true) throw StateError('核心启动失败，请查看活动日志');
+        if (ready != true) throw const CoreStartError();
         _androidActive = true;
       }
       // A failed UI attachment must not terminate an existing background core.
       if (!_disposed) await _attach();
     } on PlatformException catch (error) {
+      if (error.code == 'core_start_failed') {
+        final details = error.details;
+        final stage = details is Map ? details['stage'] : null;
+        final exitCode = details is Map ? details['exitCode'] : null;
+        throw CoreStartError(
+          stage: CoreStartStage.fromCode(stage),
+          exitCode: exitCode is int ? exitCode : null,
+        );
+      }
       if (error.code != 'core_unavailable') rethrow;
       throw StateError('无法启动 Android 后台服务，请返回应用后重试');
     } on TimeoutException {

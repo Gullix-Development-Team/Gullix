@@ -316,10 +316,7 @@ extension _Pages on _GullixShellState {
                   ? null
                   : () => c.connected || backgroundCore
                         ? confirmStop()
-                        : perform(
-                            c.gateway.start,
-                            success: c.tr('核心已启动', 'Core started'),
-                          ),
+                        : startCore(),
               child: Text(
                 c.connected || backgroundCore
                     ? c.tr('停止核心', 'Stop core')
@@ -1683,12 +1680,7 @@ extension _Pages on _GullixShellState {
                       child: Text(c.tr('停止核心', 'Stop core')),
                     ),
                   OutlinedButton(
-                    onPressed: c.busy
-                        ? null
-                        : () => perform(
-                            c.gateway.restart,
-                            success: c.tr('核心已重新启动', 'Core restarted'),
-                          ),
+                    onPressed: c.busy ? null : () => startCore(restart: true),
                     child: Text(c.tr('重启核心', 'Restart core')),
                   ),
                   OutlinedButton(
