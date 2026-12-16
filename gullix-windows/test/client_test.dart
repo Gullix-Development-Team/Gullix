@@ -597,11 +597,12 @@ void main() {
       final task = Completer<void>();
       final busy = controller.run(() => task.future);
       final key = '1' * 64;
-      for (final button in [
-        'Accept once',
-        'Decline',
-        'Decline for 5 min',
-        'Block',
+      for (final (button, buttonType) in [
+        ('Accept once', OutlinedButton),
+        ('Accept and trust', FilledButton),
+        ('Decline', TextButton),
+        ('Decline for 5 min', TextButton),
+        ('Block', TextButton),
       ]) {
         gateway.incoming.add(
           CoreEvent(
@@ -619,17 +620,14 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
         expect(find.text('Connection request'), findsOneWidget);
         expect(find.text(key), findsOneWidget);
-        await tester.tap(
-          find.widgetWithText(TextButton, button).evaluate().isNotEmpty
-              ? find.widgetWithText(TextButton, button)
-              : find.widgetWithText(FilledButton, button),
-        );
+        await tester.tap(find.widgetWithText(buttonType, button));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
         expect(find.text('Connection request'), findsNothing);
       }
       expect(gateway.answers, [
         'Accept once:true:false',
+        'Accept and trust:true:true',
         'Decline:false:false',
         '$key:true',
         '$key:false',

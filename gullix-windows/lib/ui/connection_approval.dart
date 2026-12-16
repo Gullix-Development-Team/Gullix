@@ -51,12 +51,12 @@ extension _ConnectionApproval on _GullixShellState {
               child: Text(c.tr('拒绝', 'Decline')),
             ),
             OutlinedButton(
-              onPressed: () => navigator.pop(ConnectionChoice.trust),
-              child: Text(c.tr('接受并信任', 'Accept and trust')),
-            ),
-            FilledButton(
               onPressed: () => navigator.pop(ConnectionChoice.accept),
               child: Text(c.tr('接受一次', 'Accept once')),
+            ),
+            FilledButton(
+              onPressed: () => navigator.pop(ConnectionChoice.trust),
+              child: Text(c.tr('接受并信任', 'Accept and trust')),
             ),
           ],
         ),
