@@ -116,27 +116,28 @@ void main() {
           portStart: 0,
           portEnd: 0,
         );
-        const forward = (
-          capability: 'forward.dial',
-          network: '127.0.0.1/32',
-          protocol: 'tcp',
-          portStart: 3000,
-          portEnd: 3010,
+        const blockedTargets = ['192.0.2.0/24', '2001:db8::/32'];
+        expect(await gateway.peerPermissions(peer), [tun]);
+        await gateway.setPeerPermission(peer, tun, remove: true);
+        expect(await gateway.forwardBlockedAddresses(), isEmpty);
+        await gateway.setForwardBlockedAddresses(blockedTargets);
+        expect(
+          await gateway.forwardBlockedAddresses(),
+          unorderedEquals(blockedTargets),
         );
-        expect(await gateway.peerPermissions(peer), isEmpty);
-        await gateway.setPeerPermission(peer, tun);
-        await gateway.setPeerPermission(peer, forward);
         await gateway.saveName('Dart新名称');
         expect((await gateway.refresh()).name, 'Dart测试电脑');
         await gateway.restart();
         expect((await gateway.refresh()).name, 'Dart新名称');
-        expect(
-          await gateway.peerPermissions(peer),
-          unorderedEquals([tun, forward]),
-        );
-        await gateway.setPeerPermission(peer, forward, remove: true);
-        await gateway.setPeerPermission(peer, tun, remove: true);
         expect(await gateway.peerPermissions(peer), isEmpty);
+        expect(
+          await gateway.forwardBlockedAddresses(),
+          unorderedEquals(blockedTargets),
+        );
+        await gateway.setPeerPermission(peer, tun);
+        expect(await gateway.peerPermissions(peer), [tun]);
+        await gateway.setForwardBlockedAddresses([]);
+        expect(await gateway.forwardBlockedAddresses(), isEmpty);
         await gateway.stop();
         expect(gateway.ownsProcess, isFalse);
       } finally {

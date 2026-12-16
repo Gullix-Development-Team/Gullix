@@ -5,6 +5,7 @@ logs
 config/core.ini
 config/whitelist
 config/forward
+config/forward-blocked-addresses.json
 *.pem
 *.key
 .git

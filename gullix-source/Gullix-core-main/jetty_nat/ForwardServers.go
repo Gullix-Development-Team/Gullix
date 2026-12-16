@@ -332,7 +332,13 @@ func (info *Info) AutoStartForwards() error {
 		return nil
 	}
 
-	ip := info.tun.tunAddr
+	info.mu.Lock()
+	currentTun := info.tun
+	info.mu.Unlock()
+	if currentTun == nil {
+		return nil
+	}
+	ip := currentTun.tunAddr
 	var batchList []BatchForwardItem
 
 	for _, v := range fs {
@@ -344,7 +350,7 @@ func (info *Info) AutoStartForwards() error {
 
 		batchList = append(batchList, BatchForwardItem{
 			Name: v.Name,
-			Addr: fmt.Sprintf("%s:%s", ip, port),
+			Addr: net.JoinHostPort(ip, port),
 		})
 	}
 
@@ -356,6 +362,27 @@ func (info *Info) AutoStartForwards() error {
 		logger.Sugar.Warnf("系统保护：尝试自动启动 %d 个端口，已安全截断至 %d 个", len(batchList), MaxForward)
 		batchList = batchList[:MaxForward] // 直接切片，丢弃多余的
 	}
+
+	requests := make(map[string]*forwardRequest, len(batchList))
+	pending := make([]BatchForwardItem, 0, len(batchList))
+	for _, item := range batchList {
+		if request := info.registerForwardRequest(item.Name, item.Addr); request != nil {
+			requests[item.Name] = request
+			pending = append(pending, item)
+		}
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	accepted := false
+	defer func() {
+		if !accepted {
+			for name, request := range requests {
+				info.removeForwardRequest(name, request)
+			}
+		}
+	}()
+	batchList = pending
 
 	// 2. 将整个切片打包成 JSON
 	batchData, err := json.Marshal(batchList)
@@ -369,10 +396,15 @@ func (info *Info) AutoStartForwards() error {
 		Message: string(batchData), // 放在 Message 字段里带过去
 	}
 
-	_, err = info.ControlStreamRequest(req)
-	if err != nil {
+	response, err := info.ControlStreamRequest(req)
+	if err != nil || !response.Success {
+		if err == nil {
+			err = errors.New(response.Message)
+		}
 		return fmt.Errorf("批量发送启动请求失败: %v", err)
 	}
+	// Earlier peers acknowledge the request before sending the listener commands.
+	accepted = true
 
 	logger.Sugar.Infof("成功向对端发送了 %d 条端口转发任务", len(batchList))
 	return nil
@@ -428,6 +460,22 @@ func JettBatchForwardByNameHandler(info *Info, msg Msg) error {
 }
 
 func (info *Info) BatchOpenForward(forwards []*Forward) error {
+	m := GetManager()
+	if m == nil || !info.peerAuthorized() {
+		return errors.New("对端身份尚未准入")
+	}
+	key := info.GetPubKey()
+	allowed := make([]*Forward, 0, len(forwards))
+	for _, forward := range forwards {
+		if m.allowsForwardDial(key, forward) {
+			allowed = append(allowed, forward)
+		}
+	}
+	if len(allowed) == 0 {
+		return nil
+	}
+	forwards = allowed
+
 	// 1. 将几万条协商请求打包进一个大包裹
 	msg := Msg{
 		ChID:    0,
@@ -458,7 +506,7 @@ func (info *Info) BatchOpenForward(forwards []*Forward) error {
 			defer func() { <-limitCh }()
 
 			f.Master = false
-			err := info.StartForward(f)
+			err := info.startPublishedForward(m, key, f)
 			if err != nil {
 				logger.Sugar.Errorf("本地启动隧道 [%s] 失败: %v", f.Name, err)
 			}

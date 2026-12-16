@@ -267,6 +267,8 @@ message PeerTraffic {
   double loss_rate = 3;
 }
 
+message ForwardBlockedAddresses { repeated string Addresses = 1; }
+
 service CoreEngine {
   rpc GetPeerBlacklist(NullRequest) returns (PeerBlacklist);
   rpc SetPeerBlock(SetPeerBlockRequest) returns (BaseResponse);
@@ -315,4 +317,6 @@ service CoreEngine {
   // Stream unknown inbound peer requests to the local authenticated desktop for approval.
   rpc BindConnectEvent (stream Decision) returns (stream ConnEvent);
   rpc GetVersion (NullRequest) returns (GetVersionResponse);
+  rpc GetForwardBlockedAddresses (NullRequest) returns (ForwardBlockedAddresses);
+  rpc SetForwardBlockedAddresses (ForwardBlockedAddresses) returns (BaseResponse);
 }

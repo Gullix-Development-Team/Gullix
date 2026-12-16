@@ -126,7 +126,6 @@ func TestManagedLighthouseRelayMetersDatagrams(t *testing.T) {
 		t.Fatalf("target service unavailable over managed relay: %v", err)
 	}
 	address := freeTCP(t)
-	grantForwarding(t, source, target, address, listener.Addr().String(), "tcp")
 	r, err = source.api.OpenForward(ctx, &pb.OpenForwardRequest{TargetName: target.pub, ForwardName: forwards.GetList()[0].GetName(), ListenAddr: address})
 	must(t, r, err)
 	conn, err := net.DialTimeout("tcp", address, time.Second)

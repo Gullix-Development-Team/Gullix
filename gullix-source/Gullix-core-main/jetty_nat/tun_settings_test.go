@@ -34,10 +34,13 @@ func TestTunRequiresBothConsentsAndDisablesOnlyOverlay(t *testing.T) {
 		t.Fatal("local consent bypassed")
 	}
 	cfg.Tun.On = true
-	if err := info.StartTunMode(); err == nil || remote.calls != 0 {
-		t.Fatal("missing TUN permission reached the remote peer")
+	if err := cfg.SetTunPermission(peerKey, false); err != nil {
+		t.Fatal(err)
 	}
-	if err := cfg.SetPeerPermission(peerKey, CapabilityTunJoin, ForwardPermissionRule{}, false); err != nil {
+	if err := info.StartTunMode(); err == nil || remote.calls != 0 {
+		t.Fatal("TUN denial reached the remote peer")
+	}
+	if err := cfg.SetTunPermission(peerKey, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := info.StartTunMode(); err == nil || remote.calls != 1 {

@@ -268,6 +268,9 @@ func (m *terminal) receive(change update) {
 		if done.result.permissions != nil && m.overlay == nil {
 			m.choose(m.peerPermissionRow(done.result.permissions))
 		}
+		if done.result.forwardBlocklist != nil && m.overlay == nil {
+			m.choose(m.forwardBlocklistRow(done.result.forwardBlocklist.GetAddresses()))
+		}
 		if len(done.result.detail) != 0 {
 			if m.overlay == nil {
 				m.showText(done.title.render(m.prefs.Language), renderLines(done.result.detail, m.prefs.Language))
@@ -408,6 +411,10 @@ func (m *terminal) invoke(name string, values []string, complete bool) {
 		m.choose(m.languageRow())
 		return
 	}
+	if !complete && cmd.name == "set-forward-blocklist" && len(values) == 0 {
+		m.runCommand(lookupCommand("forward-blocklist"), nil)
+		return
+	}
 	if !complete && len(cmd.fields) > 0 {
 		m.form(cmd, values)
 		return
@@ -468,7 +475,7 @@ func (m *terminal) runCommand(cmd *command, args []string) {
 		c, group = nil, "lifecycle"
 	case "init", "activate":
 		c, group = nil, "identity"
-	case "rename", "tun-mode", "trust", "untrust", "lighthouse", "grant", "revoke":
+	case "rename", "tun-mode", "trust", "untrust", "lighthouse", "grant", "revoke", "set-forward-blocklist":
 		group = "config"
 	}
 	m.launch(c, group, cmd.title, "", func(ctx context.Context) (actionResult, error) { return execute(ctx, m.host, c, cmd.name, args) })

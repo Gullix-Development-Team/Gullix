@@ -32,6 +32,7 @@ coverage.*
 **/config/core.ini
 **/config/tui.json
 **/config/forward
+**/config/forward-blocked-addresses.json
 **/config/whitelist
 *.pem
 *.key

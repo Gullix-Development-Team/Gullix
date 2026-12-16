@@ -1128,11 +1128,21 @@ extension _Pages on _GullixShellState {
                 'Map a remote service to a local port and access it at the local address.',
               )
             : c.tr(
-                '同账号设备默认可访问已发布的服务。其他设备可在设备权限中按目标地址和端口授权。',
-                'Same-account devices can access published services by default. Grant access to other devices by target address and port in Device permissions.',
+                '已获准连接的设备可访问已发布服务。你可以按目标 IP 或网段禁止转发。',
+                'Devices approved to connect can access published services. You can block forwarding by destination IP or network.',
               ),
         serviceTab == 0 ? Icons.login_rounded : Icons.share_outlined,
       ),
+      if (serviceTab == 1) ...[
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: c.connected && !c.busy
+              ? manageForwardBlockedAddresses
+              : null,
+          icon: const Icon(Icons.block_outlined),
+          label: Text(c.tr('转发目标黑名单', 'Blocked forwarding targets')),
+        ),
+      ],
       const SizedBox(height: 20),
       panel(
         child: Column(

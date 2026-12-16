@@ -56,14 +56,6 @@ const tunPeerPermission = (
   portEnd: 0,
 );
 
-const publishedForwardPeerPermission = (
-  capability: 'forward.published',
-  network: '',
-  protocol: '',
-  portStart: 0,
-  portEnd: 0,
-);
-
 class ActiveService {
   const ActiveService(
     this.name,
@@ -327,6 +319,8 @@ abstract class CoreGateway {
   });
   Future<PeerTraffic?> peerTraffic(String key);
   Future<void> deviceAction(String name, String action);
+  Future<List<String>> forwardBlockedAddresses();
+  Future<void> setForwardBlockedAddresses(List<String> addresses);
   Future<List<PublishedService>> remoteServices(String name);
   Future<void> publish(String ip, String protocol, String port, String note);
   Future<void> deletePublished(String name);

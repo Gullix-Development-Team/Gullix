@@ -1017,3 +1017,17 @@ final $typed_data.Uint8List peerTrafficDescriptor = $convert.base64Decode(
     'CgtQZWVyVHJhZmZpYxIdCgpieXRlc19zZW50GAEgASgEUglieXRlc1NlbnQSJQoOYnl0ZXNfcm'
     'VjZWl2ZWQYAiABKARSDWJ5dGVzUmVjZWl2ZWQSGwoJbG9zc19yYXRlGAMgASgBUghsb3NzUmF0'
     'ZQ==');
+
+@$core.Deprecated('Use forwardBlockedAddressesDescriptor instead')
+const ForwardBlockedAddresses$json = {
+  '1': 'ForwardBlockedAddresses',
+  '2': [
+    {'1': 'Addresses', '3': 1, '4': 3, '5': 9, '10': 'Addresses'},
+  ],
+};
+
+/// Descriptor for `ForwardBlockedAddresses`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List forwardBlockedAddressesDescriptor =
+    $convert.base64Decode(
+        'ChdGb3J3YXJkQmxvY2tlZEFkZHJlc3NlcxIcCglBZGRyZXNzZXMYASADKAlSCUFkZHJlc3Nlcw'
+        '==');

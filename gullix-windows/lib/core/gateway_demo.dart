@@ -57,9 +57,9 @@ class DemoGateway implements CoreGateway {
     ),
   ];
   final Map<String, String> _trusted = {};
-  final _permissions = <String, Set<PeerPermission>>{};
-  final _disabledAccountPermissions = <String, Set<PeerPermission>>{};
+  final _tunDenied = <String>{};
   final Map<String, String> _blocked = {};
+  List<String> _forwardBlockedAddresses = [];
   @override
   bool usesCustomLighthouse = false;
   @override
@@ -173,21 +173,19 @@ class DemoGateway implements CoreGateway {
   Future<void> trust(String key, String label, {bool remove = false}) async {
     if (remove) {
       _trusted.remove(key);
-      _permissions.remove(key);
     } else {
       _trusted[key] = label;
     }
   }
 
+  bool _knowsPeer(String key) =>
+      _trusted.containsKey(key) ||
+      accountPeers.containsKey(key) ||
+      _devices.any((device) => device.key == key && device.online);
+
   @override
   Future<List<PeerPermission>> peerPermissions(String key) async => [
-    ...{
-      ...?_permissions[key],
-      if (accountPeers.containsKey(key))
-        ...{tunPeerPermission, publishedForwardPeerPermission}.difference(
-          _disabledAccountPermissions[key] ?? const <PeerPermission>{},
-        ),
-    },
+    if (_knowsPeer(key) && !_tunDenied.contains(key)) tunPeerPermission,
   ];
 
   @override
@@ -196,27 +194,14 @@ class DemoGateway implements CoreGateway {
     PeerPermission permission, {
     bool remove = false,
   }) async {
-    final accountPeer = accountPeers.containsKey(key);
-    if (!_trusted.containsKey(key) && !accountPeer) {
-      throw StateError('设备不在信任列表或同账号设备列表中');
-    }
-    if (accountPeer &&
-        (permission == tunPeerPermission ||
-            permission == publishedForwardPeerPermission)) {
-      if (remove) {
-        _disabledAccountPermissions.putIfAbsent(key, () => {}).add(permission);
-      } else {
-        _disabledAccountPermissions[key]?.remove(permission);
-      }
-      if (!_trusted.containsKey(key) ||
-          permission == publishedForwardPeerPermission) {
-        return;
-      }
-    }
+    if (!_knowsPeer(key)) throw StateError('只有已准入设备可以设置 TUN 权限');
+    if (permission != tunPeerPermission) throw ArgumentError.value(permission);
     if (remove) {
-      _permissions[key]?.remove(permission);
+      _tunDenied.add(key);
+      final index = _devices.indexWhere((device) => device.key == key);
+      if (index >= 0) _devices[index] = _withoutTun(_devices[index]);
     } else {
-      _permissions.putIfAbsent(key, () => {}).add(permission);
+      _tunDenied.remove(key);
     }
   }
 
@@ -253,6 +238,9 @@ class DemoGateway implements CoreGateway {
     final i = _devices.indexWhere((d) => d.name == name || d.key == name);
     if (i < 0) return;
     final d = _devices[i];
+    if (action == 'tun' && _tunDenied.contains(d.key)) {
+      throw StateError('此设备的 TUN 组网权限已撤销');
+    }
     if (action == 'remove') {
       _devices.removeAt(i);
     } else {
@@ -266,6 +254,15 @@ class DemoGateway implements CoreGateway {
       );
     }
     _event('设备操作已模拟');
+  }
+
+  @override
+  Future<List<String>> forwardBlockedAddresses() async =>
+      List.of(_forwardBlockedAddresses);
+
+  @override
+  Future<void> setForwardBlockedAddresses(List<String> addresses) async {
+    _forwardBlockedAddresses = List.of(addresses);
   }
 
   @override
@@ -336,19 +333,23 @@ class DemoGateway implements CoreGateway {
     _tunEnabled = enabled;
     if (!enabled) {
       for (var i = 0; i < _devices.length; i++) {
-        final d = _devices[i];
-        _devices[i] = Device(
-          name: d.name,
-          key: d.key,
-          address: d.address,
-          status: d.status,
-          services: d.services,
-          since: d.since,
-        );
+        _devices[i] = _withoutTun(_devices[i]);
       }
     }
     _event(enabled ? '已允许 TUN 组网，等待双方开启' : '已关闭 TUN 组网');
   }
+
+  Device _withoutTun(Device device) => Device(
+    name: device.name,
+    key: device.key,
+    address: device.address,
+    status: device.status,
+    services: device.services,
+    since: device.since,
+    delay: device.delay,
+    relayKey: device.relayKey,
+    accountPeer: device.accountPeer,
+  );
 
   @override
   Future<void> saveName(String name) async {

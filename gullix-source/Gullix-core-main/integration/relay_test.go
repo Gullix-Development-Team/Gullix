@@ -72,7 +72,6 @@ func testTrustedDeviceRelayFallback(t *testing.T, addressMode bool) {
 		t.Fatalf("target service unavailable over relay: %v", err)
 	}
 	address := freeTCP(t)
-	grantForwarding(t, source, target, address, listener.Addr().String(), "tcp")
 	r, err = source.api.OpenForward(ctx, &pb.OpenForwardRequest{TargetName: target.pub, ForwardName: services.GetList()[0].GetName(), ListenAddr: address})
 	must(t, r, err)
 	conn, err := net.DialTimeout("tcp", address, time.Second)

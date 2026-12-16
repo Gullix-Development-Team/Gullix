@@ -194,7 +194,7 @@ type permissionRecorder struct {
 
 func (r permissionRecorder) GetPeerPermissions(_ context.Context, _ *pb.GetPeerPermissionsRequest, _ ...grpc.CallOption) (*pb.GetPeerPermissionsResponse, error) {
 	return &pb.GetPeerPermissionsResponse{Grants: []*pb.PeerPermissionGrant{
-		{Capability: "forward.listen", Network: "::1/128", Protocol: "udp", PortStart: 8000, PortEnd: 8100},
+		{Capability: "tun.join"},
 	}}, nil
 }
 
@@ -203,7 +203,7 @@ func (r permissionRecorder) SetPeerPermission(_ context.Context, req *pb.SetPeer
 	return &pb.BaseResponse{Success: true}, nil
 }
 
-func TestTrustedDeviceMenuRevokesExactForwardingGrant(t *testing.T) {
+func TestTrustedDeviceMenuCanDisallowTUN(t *testing.T) {
 	_, m := simulatedTerminal(t, 100, 26)
 	key := strings.Repeat("a", 64)
 	m.prefs.Language = english
@@ -224,13 +224,9 @@ func TestTrustedDeviceMenuRevokesExactForwardingGrant(t *testing.T) {
 	if m.overlay == nil || m.overlay.kind != "menu" {
 		t.Fatal("permission menu is missing")
 	}
-	index := slices.IndexFunc(m.overlay.choices, func(c choice) bool {
-		return strings.HasPrefix(c.label, "Revoke ") && strings.Contains(c.label, "::1/128 · UDP · 8000-8100")
-	})
-	if index < 0 {
-		t.Fatal("the existing forwarding grant is missing")
+	if len(m.overlay.choices) != 1 || m.overlay.choices[0].label != "Disallow TUN networking" {
+		t.Fatal("the peer permission menu should only offer the TUN toggle")
 	}
-	m.overlay.index = index
 	press(m, tcell.KeyEnter, 0)
 	if m.overlay == nil || m.overlay.kind != "confirm" {
 		t.Fatal("revocation needs confirmation")
@@ -238,11 +234,71 @@ func TestTrustedDeviceMenuRevokesExactForwardingGrant(t *testing.T) {
 	press(m, tcell.KeyEnter, 0)
 	select {
 	case req := <-stub.updates:
-		if !req.GetRemove() || req.GetPublicKey() != key || req.GetCapability() != "forward.listen" || req.GetNetwork() != "::1/128" || req.GetProtocol() != "udp" || req.GetPortStart() != 8000 || req.GetPortEnd() != 8100 {
+		if !req.GetRemove() || req.GetPublicKey() != key || req.GetCapability() != "tun.join" {
 			t.Fatalf("unexpected revocation: %v", req)
 		}
 	case <-ctx.Done():
 		t.Fatal("revocation did not reach the core")
+	}
+}
+
+type forwardingBlocklistRecorder struct {
+	pb.CoreEngineClient
+	addresses []string
+	updates   chan *pb.ForwardBlockedAddresses
+}
+
+func (r forwardingBlocklistRecorder) GetForwardBlockedAddresses(_ context.Context, _ *pb.NullRequest, _ ...grpc.CallOption) (*pb.ForwardBlockedAddresses, error) {
+	return &pb.ForwardBlockedAddresses{Addresses: r.addresses}, nil
+}
+
+func (r forwardingBlocklistRecorder) SetForwardBlockedAddresses(_ context.Context, req *pb.ForwardBlockedAddresses, _ ...grpc.CallOption) (*pb.BaseResponse, error) {
+	r.updates <- req
+	return &pb.BaseResponse{Success: true}, nil
+}
+
+func TestForwardBlocklistSettingsLoadsAndSavesAddresses(t *testing.T) {
+	_, m := simulatedTerminal(t, 100, 26)
+	m.prefs.Language = english
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	t.Cleanup(func() { cancel(); m.workers.Wait() })
+	stub := forwardingBlocklistRecorder{
+		addresses: []string{"192.0.2.0/24", "2001:db8::1"},
+		updates:   make(chan *pb.ForwardBlockedAddresses, 1),
+	}
+	m.ctx, m.updates = ctx, make(chan update, 1)
+	m.client = &control{CoreEngineClient: stub, ctx: ctx}
+	rows := m.settingsRows()
+	index := slices.IndexFunc(rows, func(r row) bool { return r.id == "forward-blocklist" })
+	if index < 0 {
+		t.Fatal("the forwarding address blocklist is missing from settings")
+	}
+	m.choose(rows[index])
+	select {
+	case change := <-m.updates:
+		m.receive(change)
+	case <-ctx.Done():
+		t.Fatal("the forwarding address blocklist did not load")
+	}
+	if m.overlay == nil || m.overlay.kind != "menu" {
+		t.Fatal("the forwarding address blocklist menu is missing")
+	}
+	press(m, tcell.KeyEnter, 0)
+	if m.overlay == nil || m.overlay.kind != "form" || !slices.Equal(m.overlay.values, []string{"192.0.2.0/24, 2001:db8::1"}) {
+		t.Fatal("the blocklist editor did not load the existing addresses")
+	}
+	for _, r := range "，198.51.100.2" {
+		press(m, tcell.KeyRune, r)
+	}
+	press(m, tcell.KeyEnter, 0)
+	press(m, tcell.KeyEnter, 0)
+	select {
+	case req := <-stub.updates:
+		if !slices.Equal(req.GetAddresses(), []string{"192.0.2.0/24", "2001:db8::1", "198.51.100.2"}) {
+			t.Fatalf("unexpected blocklist update: %v", req.GetAddresses())
+		}
+	case <-ctx.Done():
+		t.Fatal("the forwarding address blocklist update did not reach the core")
 	}
 }
 

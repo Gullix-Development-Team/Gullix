@@ -747,13 +747,13 @@ extension _Dialogs on _GullixShellState {
               Text(
                 !c.snapshot.tunEnabled
                     ? c.tr(
-                        '两端都需要在设置中开启 TUN，并授予对方组网权限。',
-                        'Enable TUN in Settings and grant each device networking permission on both ends.',
+                        '两端都需要在设置中开启 TUN。',
+                        'Enable TUN in Settings on both devices.',
                       )
                     : d.tun.isEmpty
                     ? c.tr(
-                        '本机 TUN 已开启。双方授权后可建立虚拟组网。',
-                        'TUN is enabled locally. Grant permission on both devices to link them.',
+                        '本机 TUN 已开启。对端开启后可建立虚拟组网。',
+                        'TUN is enabled locally. Enable it on the other device to link them.',
                       )
                     : c.tr('对端虚拟地址：${d.tun}', 'Peer virtual address: ${d.tun}'),
                 style: const TextStyle(fontSize: 12),
@@ -801,7 +801,11 @@ extension _Dialogs on _GullixShellState {
                       : c.tr('虚拟组网已开启', 'Virtual networking enabled'),
                 ),
               ),
-              if (d.accountPeer || c.snapshot.trustedDevices.containsKey(d.key))
+              if (d.key.isNotEmpty &&
+                  !_isLighthousePeer(d.key) &&
+                  (d.online ||
+                      d.accountPeer ||
+                      c.snapshot.trustedDevices.containsKey(d.key)))
                 TextButton.icon(
                   onPressed: c.connected && !c.busy
                       ? () => managePeerPermissions(d.key, d.name)
@@ -997,6 +1001,158 @@ extension _Dialogs on _GullixShellState {
       port.dispose();
       note.dispose();
     });
+  }
+
+  Future<void> manageForwardBlockedAddresses() async {
+    final form = GlobalKey<FormState>();
+    var addresses = c.gateway.forwardBlockedAddresses();
+    String? draft;
+    String? saveError;
+    var saving = false;
+
+    List<String> parseLines(String text) => text
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (dialog, update) => FutureBuilder<List<String>>(
+          future: addresses,
+          builder: (context, snapshot) {
+            final loaded =
+                snapshot.connectionState == ConnectionState.done &&
+                snapshot.hasData;
+            final errorColor = Theme.of(context).colorScheme.error;
+            final initialValue = snapshot.data?.join('\n') ?? '';
+
+            Future<void> save() async {
+              if (!form.currentState!.validate()) return;
+              update(() {
+                saving = true;
+                saveError = null;
+              });
+              final error = await c.run(
+                () => c.gateway.setForwardBlockedAddresses(
+                  parseLines(draft ?? initialValue),
+                ),
+                success: c.tr(
+                  '已更新转发目标黑名单',
+                  'Blocked forwarding targets updated',
+                ),
+              );
+              if (!dialog.mounted) return;
+              if (error == null) {
+                Navigator.pop(dialog, true);
+              } else {
+                update(() {
+                  saving = false;
+                  saveError = error;
+                });
+              }
+            }
+
+            return AlertDialog(
+              scrollable: true,
+              title: Text(c.tr('转发目标黑名单', 'Blocked forwarding targets')),
+              content: SizedBox(
+                width: 460,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (snapshot.connectionState != ConnectionState.done)
+                      const LinearProgressIndicator()
+                    else if (snapshot.hasError) ...[
+                      Text(
+                        c.localizedError(snapshot.error!),
+                        style: TextStyle(color: errorColor),
+                      ),
+                      TextButton(
+                        onPressed: () => update(
+                          () => addresses = c.gateway.forwardBlockedAddresses(),
+                        ),
+                        child: Text(c.tr('重试', 'Retry')),
+                      ),
+                    ] else ...[
+                      Form(
+                        key: form,
+                        child: TextFormField(
+                          initialValue: initialValue,
+                          enabled: !saving,
+                          minLines: 4,
+                          maxLines: 8,
+                          decoration: InputDecoration(
+                            labelText: c.tr(
+                              '目标 IP 或 CIDR',
+                              'Target IP or CIDR',
+                            ),
+                            helperText: c.tr(
+                              '每行一条。留空可清空黑名单。',
+                              'One per line. Leave blank to clear the list.',
+                            ),
+                            hintText: '192.168.1.10\n10.0.0.0/8\n2001:db8::/32',
+                          ),
+                          onChanged: (value) => draft = value,
+                          validator: (value) {
+                            for (final address in parseLines(value ?? '')) {
+                              if (!_validForwardTargetAddress(address)) {
+                                return c.tr(
+                                  '无效的 IP 或 CIDR：$address',
+                                  'Invalid IP or CIDR: $address',
+                                );
+                              }
+                            }
+                            return null;
+                          },
+                        ),
+                      ),
+                      if (saving) const LinearProgressIndicator(),
+                      if (saveError case final error?)
+                        Text(error, style: TextStyle(color: errorColor)),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: saving ? null : () => Navigator.pop(dialog),
+                  child: Text(c.tr('取消', 'Cancel')),
+                ),
+                FilledButton(
+                  onPressed: loaded && !saving ? save : null,
+                  child: Text(c.tr('保存', 'Save')),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    if (saved == true) {
+      toast(c.tr('已更新转发目标黑名单', 'Blocked forwarding targets updated'));
+    }
+  }
+
+  bool _validForwardTargetAddress(String address) {
+    final parts = address.split('/');
+    final host = parts.first;
+    if (parts.length > 2 || host.contains('%')) return false;
+    try {
+      final bytes = host.contains(':')
+          ? Uri.parseIPv6Address(host)
+          : Uri.parseIPv4Address(host);
+      if (parts.length == 1) return true;
+      final prefix = parts.last;
+      final prefixLength = int.tryParse(prefix, radix: 10);
+      return RegExp(r'^[0-9]+$').hasMatch(prefix) &&
+          prefixLength != null &&
+          prefixLength <= bytes.length * 8;
+    } on FormatException {
+      return false;
+    }
   }
 
   Future<void> accessService({Device? initialDevice}) async {
@@ -1594,7 +1750,8 @@ extension _Dialogs on _GullixShellState {
                 for (final entry in c.gateway.accountPeers.entries)
                   peerKeyTile(
                     entry,
-                    onTap: c.connected && !c.busy
+                    onTap:
+                        c.connected && !c.busy && !_isLighthousePeer(entry.key)
                         ? () => managePeerPermissions(entry.key, entry.value)
                         : null,
                     actions: [
@@ -1602,17 +1759,20 @@ extension _Dialogs on _GullixShellState {
                         c.tr('同账号 · 自动白名单', 'Same account · Trusted'),
                         style: const TextStyle(fontSize: 11, color: blue),
                       ),
-                      peerPermissionButton(entry.key, entry.value),
+                      if (!_isLighthousePeer(entry.key))
+                        peerPermissionButton(entry.key, entry.value),
                     ],
                   ),
                 for (final entry in c.snapshot.trustedDevices.entries)
                   peerKeyTile(
                     entry,
-                    onTap: c.connected && !c.busy
+                    onTap:
+                        c.connected && !c.busy && !_isLighthousePeer(entry.key)
                         ? () => managePeerPermissions(entry.key, entry.value)
                         : null,
                     actions: [
-                      peerPermissionButton(entry.key, entry.value),
+                      if (!_isLighthousePeer(entry.key))
+                        peerPermissionButton(entry.key, entry.value),
                       IconButton(
                         tooltip: c.tr('撤销信任', 'Revoke trust'),
                         onPressed: c.busy || !c.connected

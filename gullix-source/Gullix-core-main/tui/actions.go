@@ -5,9 +5,9 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"core/account"
 	pb "core/core_grpc"
@@ -19,6 +19,7 @@ type field struct {
 	label            message
 	initial          string
 	optional, secret bool
+	longInput        bool
 }
 
 func input(label message) field                { return field{label: label} }
@@ -53,20 +54,8 @@ var commands = []command{
 	{"trust", tr("永久信任设备", "Trust device permanently"), true, []field{publicKeyInput, noteInput}},
 	{"untrust", tr("移除设备信任", "Remove device trust"), true, []field{publicKeyInput}},
 	{"permissions", tr("管理设备权限", "Manage device permissions"), false, []field{publicKeyInput}},
-	{"grant", tr("授予设备功能权限", "Grant a peer capability"), true, []field{
-		publicKeyInput,
-		input(tr("能力 tun.join / forward.listen / forward.dial", "Capability tun.join / forward.listen / forward.dial")),
-		optional(tr("地址范围 IP 或 CIDR（TUN 留空）", "IP or CIDR scope (leave blank for TUN)")),
-		optional(tr("协议 tcp / udp / any", "Protocol tcp / udp / any")),
-		optional(tr("端口范围，如 8000-8100（TUN 留空）", "Port range, e.g. 8000-8100 (leave blank for TUN)")),
-	}},
-	{"revoke", tr("撤销设备功能权限", "Revoke a peer capability"), true, []field{
-		publicKeyInput,
-		input(tr("能力 tun.join / forward.listen / forward.dial", "Capability tun.join / forward.listen / forward.dial")),
-		optional(tr("地址范围 IP 或 CIDR（TUN 留空）", "IP or CIDR scope (leave blank for TUN)")),
-		optional(tr("协议 tcp / udp / any", "Protocol tcp / udp / any")),
-		optional(tr("端口范围，如 8000-8100（TUN 留空）", "Port range, e.g. 8000-8100 (leave blank for TUN)")),
-	}},
+	{"grant", tr("允许 TUN 组网", "Allow TUN networking"), true, []field{publicKeyInput, optional(literal("tun.join"))}},
+	{"revoke", tr("禁止 TUN 组网", "Disallow TUN networking"), true, []field{publicKeyInput, optional(literal("tun.join"))}},
 	{"block", tr("加入永久黑名单", "Block device permanently"), true, []field{publicKeyInput, noteInput}},
 	{"pause", tr("屏蔽设备五分钟", "Block device for five minutes"), true, []field{publicKeyInput, noteInput}},
 	{"unblock", tr("解除屏蔽", "Unblock device"), true, []field{publicKeyInput}},
@@ -93,6 +82,11 @@ var commands = []command{
 		preset(tr("本机监听地址（如 0.0.0.0:8080 或 [::]:8080）", "Local listen address (e.g. 0.0.0.0:8080 or [::]:8080)"), "127.0.0.1:8080"),
 	}},
 	{"close-forward", tr("停止服务映射", "Stop service mapping"), true, []field{peerInput, input(tr("映射名称", "Mapping name"))}},
+	{"forward-blocklist", tr("转发地址黑名单", "Forwarding address blocklist"), false, nil},
+	{"set-forward-blocklist", tr("编辑转发地址黑名单", "Edit forwarding address blocklist"), true, []field{{
+		label:    tr("IP 或 CIDR，逗号分隔。留空可清空名单。", "IP addresses or CIDR ranges, separated by commas. Leave blank to clear the list."),
+		optional: true, longInput: true,
+	}}},
 	{"lighthouse", tr("连接自定义灯塔并校验公钥", "Connect to a custom lighthouse and verify its key"), true, []field{
 		input(tr("灯塔地址 host:port", "Lighthouse address (host:port)")),
 		input(tr("64 位灯塔公钥", "64-character lighthouse public key")),
@@ -175,13 +169,14 @@ type inventory struct {
 	services []*pb.ForwardServerDTO
 }
 type actionResult struct {
-	message        message
-	detail         []message
-	remote         *inventory
-	permissions    *permissionInventory
-	account        *account.Status
-	accountChecked bool
-	refresh        bool
+	message          message
+	detail           []message
+	remote           *inventory
+	permissions      *permissionInventory
+	forwardBlocklist *pb.ForwardBlockedAddresses
+	account          *account.Status
+	accountChecked   bool
+	refresh          bool
 }
 
 func execute(ctx context.Context, host *localCore, c *control, name string, args []string) (actionResult, error) {
@@ -294,11 +289,12 @@ func execute(ctx context.Context, host *localCore, c *control, name string, args
 		result.refresh = false
 		return result, nil
 	case "grant", "revoke":
-		request, err := permissionRequest(args, name == "revoke")
-		if err != nil {
-			return result, err
+		if capability := strings.ToLower(arg(args, 1)); capability != "" && capability != JettyNat.CapabilityTunJoin {
+			return result, tr("设备权限只支持 TUN 组网", "Peer permissions support TUN networking")
 		}
-		return set(c.SetPeerPermission(ctx, request))
+		return set(c.SetPeerPermission(ctx, &pb.SetPeerPermissionRequest{
+			PublicKey: strings.ToLower(args[0]), Capability: JettyNat.CapabilityTunJoin, Remove: name == "revoke",
+		}))
 	case "block", "pause", "unblock":
 		return set(c.SetPeerBlock(ctx, &pb.SetPeerBlockRequest{PublicKey: strings.ToLower(args[0]), Label: arg(args, 1), Remove: name == "unblock", Temporary: name == "pause"}))
 	case "forward":
@@ -313,6 +309,20 @@ func execute(ctx context.Context, host *localCore, c *control, name string, args
 		return set(c.OpenForward(ctx, &pb.OpenForwardRequest{TargetName: args[0], ForwardName: args[1], ListenAddr: address}))
 	case "close-forward":
 		return set(c.StopOnForwardServer(ctx, &pb.StopOnForwardServerRequest{InfoName: args[0], ForwardName: args[1]}))
+	case "forward-blocklist":
+		blocklist, err := c.GetForwardBlockedAddresses(ctx, &pb.NullRequest{})
+		if err != nil {
+			return result, err
+		}
+		result.forwardBlocklist = blocklist
+		result.message = tr("已读取 %d 条地址规则", "Loaded %d address rules", len(blocklist.GetAddresses()))
+		result.refresh = false
+		return result, nil
+	case "set-forward-blocklist":
+		addresses := strings.FieldsFunc(arg(args, 0), func(r rune) bool {
+			return r == ',' || r == '，' || unicode.IsSpace(r)
+		})
+		return set(c.SetForwardBlockedAddresses(ctx, &pb.ForwardBlockedAddresses{Addresses: addresses}))
 	case "remote":
 		r, err := c.GetInfoForwards(ctx, peer())
 		if err != nil {
@@ -479,47 +489,6 @@ func applyPreference(current preferences, name string, args []string) (preferenc
 		return current, false, nil
 	}
 	return next, true, nil
-}
-
-func permissionRequest(args []string, remove bool) (*pb.SetPeerPermissionRequest, error) {
-	if len(args) < 2 {
-		return nil, tr("缺少公钥或权限能力", "A public key and capability are required")
-	}
-	request := &pb.SetPeerPermissionRequest{
-		PublicKey:  strings.ToLower(args[0]),
-		Capability: strings.ToLower(args[1]),
-		Remove:     remove,
-	}
-	if request.Capability == JettyNat.CapabilityTunJoin || request.Capability == JettyNat.CapabilityPublishedForward {
-		if arg(args, 2) != "" || arg(args, 3) != "" || arg(args, 4) != "" {
-			return nil, tr("此权限不接受地址、协议或端口范围", "This capability does not take an address, protocol or port range")
-		}
-		return request, nil
-	}
-	if request.Capability != JettyNat.CapabilityForwardListen && request.Capability != JettyNat.CapabilityForwardDial {
-		return nil, tr("未知的功能权限", "Unknown capability")
-	}
-	network, protocol, ports := arg(args, 2), strings.ToLower(arg(args, 3)), arg(args, 4)
-	if network == "" || (protocol != "tcp" && protocol != "udp" && protocol != "any") {
-		return nil, tr("转发权限需要地址范围及 tcp、udp 或 any 协议", "Forward permissions require an address range and tcp, udp or any protocol")
-	}
-	start, end, found := strings.Cut(ports, "-")
-	if !found {
-		end = start
-	}
-	startPort, err := strconv.ParseUint(start, 10, 16)
-	if err != nil || startPort == 0 {
-		return nil, tr("起始端口必须在 1–65535 范围内", "The starting port must be between 1 and 65535")
-	}
-	endPort, err := strconv.ParseUint(end, 10, 16)
-	if err != nil || endPort < startPort {
-		return nil, tr("端口范围无效", "Invalid port range")
-	}
-	request.Network = network
-	request.Protocol = protocol
-	request.PortStart = uint32(startPort)
-	request.PortEnd = uint32(endPort)
-	return request, nil
 }
 
 func arg(args []string, i int) string {

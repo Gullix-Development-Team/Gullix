@@ -1001,6 +1001,20 @@ class NativeGateway with LighthouseManagement implements CoreGateway {
   }
 
   @override
+  Future<List<String>> forwardBlockedAddresses() async => List.of(
+    (await api.getForwardBlockedAddresses(rpc.NullRequest())).addresses,
+  );
+
+  @override
+  Future<void> setForwardBlockedAddresses(List<String> addresses) async {
+    _check(
+      await api.setForwardBlockedAddresses(
+        rpc.ForwardBlockedAddresses(addresses: addresses),
+      ),
+    );
+  }
+
+  @override
   Future<List<PublishedService>> remoteServices(String name) async {
     final result = await api.getInfoForwards(
       rpc.GetInfoByNameRequest(name: name),

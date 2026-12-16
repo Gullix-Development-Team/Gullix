@@ -9,6 +9,8 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
+const maxInputRunes = 512
+
 type overlay struct {
 	kind, title, problem  string
 	lines                 []string
@@ -46,7 +48,7 @@ func (m *terminal) showText(title string, lines []string) {
 	m.overlay = &overlay{kind: "text", title: title, lines: lines}
 }
 func (m *terminal) choose(r row) {
-	if r.id == checkUpdateCommand {
+	if r.id == checkUpdateCommand || r.id == "forward-blocklist" {
 		m.invoke(r.id, nil, true)
 		return
 	}
@@ -143,7 +145,7 @@ func (m *terminal) handleOverlay(key *tcell.EventKey) {
 			m.overlay = nil
 			return
 		}
-		o.text, o.cursor = edit(o.text, o.cursor, key, m.pasting)
+		o.text, o.cursor = edit(o.text, o.cursor, key, m.pasting, maxInputRunes)
 	}
 }
 
@@ -180,7 +182,11 @@ func (m *terminal) handleForm(o *overlay, key *tcell.EventKey) {
 		}
 	}
 	o.problem = ""
-	o.values[o.index], o.cursor = edit(o.values[o.index], o.cursor, key, m.pasting)
+	limit := maxInputRunes
+	if o.cmd.fields[o.index].longInput {
+		limit = 0
+	}
+	o.values[o.index], o.cursor = edit(o.values[o.index], o.cursor, key, m.pasting, limit)
 }
 
 func (m *terminal) handleCommand(o *overlay, key *tcell.EventKey) {
@@ -215,13 +221,13 @@ func (m *terminal) handleCommand(o *overlay, key *tcell.EventKey) {
 	}
 	o.problem = ""
 	old := o.text
-	o.text, o.cursor = edit(o.text, o.cursor, key, m.pasting)
+	o.text, o.cursor = edit(o.text, o.cursor, key, m.pasting, maxInputRunes)
 	if old != o.text {
 		o.index, o.offset = 0, 0
 	}
 }
 
-func edit(text string, cursor int, key *tcell.EventKey, pasting bool) (string, int) {
+func edit(text string, cursor int, key *tcell.EventKey, pasting bool, limit int) (string, int) {
 	runes := []rune(text)
 	cursor = min(cursor, len(runes))
 	if pasting && key.Key() != tcell.KeyRune {
@@ -249,7 +255,7 @@ func edit(text string, cursor int, key *tcell.EventKey, pasting bool) (string, i
 		return "", 0
 	case tcell.KeyRune:
 		r := key.Rune()
-		if !unicode.IsControl(r) && len(runes) < 512 {
+		if !unicode.IsControl(r) && (limit == 0 || len(runes) < limit) {
 			runes = slices.Insert(runes, cursor, r)
 			cursor++
 		}

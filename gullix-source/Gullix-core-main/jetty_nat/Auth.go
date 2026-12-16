@@ -136,6 +136,8 @@ func (info *Info) verifyRemoteIdentity(cfg *AppConfig, expected string, locallyR
 			logger.Sugar.Warnf("持久化白名单失败: %v", err)
 			return fmt.Errorf("%w: 无法保存信任: %w", ErrPeerDenied, err)
 		}
+	} else {
+		info.approvedOnce = true
 	}
 	return nil
 }

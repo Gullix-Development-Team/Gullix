@@ -188,7 +188,9 @@ func (m *terminal) deviceRows() []row {
 				m.option("tun", []string{key}, true), m.option("trust", []string{key, p.GetName()}, false), m.option("pause", []string{key, p.GetName()}, true),
 				m.option("block", []string{key, p.GetName()}, true), m.option("remove", []string{key}, true),
 			}
-			if _, allowed := trusted[key]; allowed {
+			_, trustedPeer := trusted[key]
+			_, blocked := s.blocked[key]
+			if (trustedPeer || p.GetStatus() == "Online") && !blocked {
 				choices = append([]choice{m.option("permissions", []string{key}, true)}, choices...)
 			}
 			out = append(out, row{key, name, label + "  " + value(p.GetDelay()), tone, renderLines(peerDetails(p), l), choices})
@@ -508,7 +510,8 @@ func (m *terminal) settingsRows() []row {
 		{id: "local-public-key", name: l.text("本机公钥", "Local public key"), info: keyStatus, tone: "blue", detail: keyDetail},
 		{"core", l.text("核心进程", "Core process"), coreStatus, "blue", []string{l.text("控制接口  ", "Control interface  ") + value(m.id.address), value(m.problem.render(l)), l.text("核心日志  logs/core.log", "Core log  logs/core.log")}, coreCommands},
 		{"account", l.text("账号绑定", "Account binding"), login, "blue", accountDetail, []choice{m.option("activate", nil, false), m.option("account", nil, true)}},
-		{"tun", l.text("TUN 虚拟组网", "TUN virtual network"), onOffLabel(l, cfg.GetTunOn()), "muted", []string{l.text("双方都需开启 TUN，并在设备权限中允许对方组网。", "Enable TUN and allow each device in the peer permissions on both ends."), l.text("需以管理员身份启动核心，Windows 需要对应架构 Wintun。", "Start the core with elevated privileges. On Windows, use Wintun for your architecture.")}, []choice{m.option("tun-mode", []string{onOffValue(!cfg.GetTunOn())}, true)}},
+		{"tun", l.text("TUN 虚拟组网", "TUN virtual network"), onOffLabel(l, cfg.GetTunOn()), "muted", []string{l.text("已准入的设备默认获准组网。双方都需开启 TUN。", "Admitted devices can join by default. Both devices must enable TUN."), l.text("需以管理员身份启动核心，Windows 需要对应架构 Wintun。", "Start the core with elevated privileges. On Windows, use Wintun for your architecture.")}, []choice{m.option("tun-mode", []string{onOffValue(!cfg.GetTunOn())}, true)}},
+		{id: "forward-blocklist", name: lookupCommand("forward-blocklist").title.render(l), tone: "muted", detail: []string{l.text("阻止所有设备通过服务转发访问列出的目标 IP 或网段。", "Block service forwarding to these destination IP addresses or CIDR ranges for all peers.")}},
 		{"ipv6", l.text("IPv6 发现优先", "Prefer IPv6 discovery"), onOffLabel(l, ipv6), "muted", []string{l.text("优先尝试可用的 IPv6 发现路径。", "Try available IPv6 discovery routes first.")}, []choice{m.option("ipv6", []string{onOffValue(!ipv6)}, true)}},
 		{"discovery", l.text("自动灯塔发现", "Automatic lighthouse discovery"), onOffLabel(l, discovery), "muted", []string{l.text("自动探测候选灯塔和本机注册状态。", "Probe candidate lighthouses and local registration automatically."), l.text("设备 → 灯塔可添加固定公钥的自定义灯塔。", "Use Devices → Lighthouses to add a custom lighthouse with a pinned key.")}, []choice{m.option("discovery", []string{onOffValue(!discovery)}, true), m.option("lighthouse", nil, false)}},
 		{"auto", l.text("启动终端时启动核心", "Start core with terminal"), onOffLabel(l, m.prefs.AutoStart), "muted", nil, []choice{m.option("autostart", []string{onOffValue(!m.prefs.AutoStart)}, true)}},

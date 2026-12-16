@@ -357,7 +357,47 @@ void main() {
     await tester.runAsync(controller.shutdown);
   });
 
-  testWidgets('trusted device permissions can be granted and revoked', (
+  testWidgets(
+    'approved online devices allow TUN by default and can revoke it',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final gateway = DemoGateway();
+      final key = 'a' * 64;
+      final controller = AppController(gateway);
+      addTearDown(controller.shutdown);
+      await controller.initialize();
+      await tester.pumpWidget(GullixApp(controller: controller));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('设备').first);
+      await tester.pumpAndSettle();
+      expect(controller.snapshot.trustedDevices, isEmpty);
+      await tester.enterText(find.byType(TextField).first, '家里的 NAS');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('设备详情'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('设备权限'));
+      await tester.pumpAndSettle();
+
+      final tun = find.widgetWithText(SwitchListTile, '允许 TUN 组网');
+      expect(tester.widget<SwitchListTile>(tun).value, isTrue);
+      expect(find.text('添加转发权限'), findsNothing);
+      await tester.tap(tun);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(tun).value, isFalse);
+      expect(await gateway.peerPermissions(key), isEmpty);
+      await tester.tap(tun);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(tun).value, isTrue);
+      expect(await gateway.peerPermissions(key), [tunPeerPermission]);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(controller.shutdown);
+    },
+  );
+
+  testWidgets('published services can edit and clear blocked targets', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 900);
@@ -365,44 +405,49 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final gateway = DemoGateway();
-    final key = 'a' * 64;
-    await gateway.trust(key, 'NAS');
+    await gateway.setForwardBlockedAddresses(['192.0.2.10']);
     final controller = AppController(gateway);
     addTearDown(controller.shutdown);
     await controller.initialize();
     await tester.pumpWidget(GullixApp(controller: controller));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('设备').first);
+    await tester.tap(find.byTooltip('服务').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('管理信任').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('设备权限'));
+    await tester.tap(find.textContaining('我发布的服务').first);
     await tester.pumpAndSettle();
 
-    final tun = find.widgetWithText(SwitchListTile, '允许 TUN 组网');
-    expect(tester.widget<SwitchListTile>(tun).value, isFalse);
-    await tester.tap(tun);
+    final open = find.text('转发目标黑名单');
+    final field = find.byType(TextFormField);
+    final save = find.widgetWithText(FilledButton, '保存');
+    await tester.tap(open);
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(tun).value, isTrue);
+    expect(tester.widget<TextFormField>(field).initialValue, '192.0.2.10');
 
-    await tester.tap(find.text('添加转发权限'));
+    await tester.enterText(field, '192.0.2.10:80');
+    await tester.tap(save);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('转发类型'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('连接本机侧的目标').last);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).at(0), '::1/128');
-    await tester.enterText(find.byType(TextFormField).at(1), '8000-8100');
-    await tester.tap(find.text('授权'));
-    await tester.pumpAndSettle();
-    expect(find.text('::1/128 · TCP · 8000–8100'), findsOneWidget);
-    expect((await gateway.peerPermissions(key)).length, 2);
+    expect(find.text('无效的 IP 或 CIDR：192.0.2.10:80'), findsOneWidget);
+    expect(await gateway.forwardBlockedAddresses(), ['192.0.2.10']);
 
-    await tester.tap(find.byTooltip('撤销转发权限'));
+    await tester.enterText(field, '192.0.2.10\n\n2001:db8::/32');
+    await tester.tap(save);
     await tester.pumpAndSettle();
-    await tester.tap(tun);
+    expect(field, findsNothing);
+    expect(await gateway.forwardBlockedAddresses(), [
+      '192.0.2.10',
+      '2001:db8::/32',
+    ]);
+
+    await tester.tap(open);
     await tester.pumpAndSettle();
-    expect(await gateway.peerPermissions(key), isEmpty);
+    expect(
+      tester.widget<TextFormField>(field).initialValue,
+      '192.0.2.10\n2001:db8::/32',
+    );
+    await tester.enterText(field, '');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(await gateway.forwardBlockedAddresses(), isEmpty);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(controller.shutdown);
   });
@@ -465,12 +510,8 @@ void main() {
     await tester.tap(find.text('设备权限'));
     await tester.pumpAndSettle();
     final tun = find.widgetWithText(SwitchListTile, '允许 TUN 组网');
-    final forwarding = find.widgetWithText(SwitchListTile, '允许已发布服务转发');
     expect(tester.widget<SwitchListTile>(tun).value, isTrue);
-    expect(tester.widget<SwitchListTile>(forwarding).value, isTrue);
-    await tester.tap(forwarding);
-    await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(forwarding).value, isFalse);
+    expect(find.text('允许已发布服务转发'), findsNothing);
     expect(controller.snapshot.trusted, isEmpty);
     await tester.tap(find.text('关闭').last);
     await tester.pumpAndSettle();

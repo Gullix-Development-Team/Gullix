@@ -293,6 +293,12 @@ func (f *Forward) runUDPCustomer(stream *quic.Stream) {
 		stream.Close()
 		return
 	}
+	stop := context.AfterFunc(f.ctx, func() {
+		stream.CancelRead(0)
+		stream.CancelWrite(0)
+		conn.Close()
+	})
+	defer stop()
 
 	go func() {
 		defer stream.Close()

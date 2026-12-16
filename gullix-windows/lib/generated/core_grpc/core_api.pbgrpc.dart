@@ -320,6 +320,22 @@ class CoreEngineClient extends $grpc.Client {
     return $createUnaryCall(_$getVersion, request, options: options);
   }
 
+  $grpc.ResponseFuture<$0.ForwardBlockedAddresses> getForwardBlockedAddresses(
+    $0.NullRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$getForwardBlockedAddresses, request,
+        options: options);
+  }
+
+  $grpc.ResponseFuture<$0.BaseResponse> setForwardBlockedAddresses(
+    $0.ForwardBlockedAddresses request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$setForwardBlockedAddresses, request,
+        options: options);
+  }
+
   // method descriptors
 
   static final _$getPeerBlacklist =
@@ -517,6 +533,16 @@ class CoreEngineClient extends $grpc.Client {
           '/JettyNat.CoreEngine/GetVersion',
           ($0.NullRequest value) => value.writeToBuffer(),
           $0.GetVersionResponse.fromBuffer);
+  static final _$getForwardBlockedAddresses =
+      $grpc.ClientMethod<$0.NullRequest, $0.ForwardBlockedAddresses>(
+          '/JettyNat.CoreEngine/GetForwardBlockedAddresses',
+          ($0.NullRequest value) => value.writeToBuffer(),
+          $0.ForwardBlockedAddresses.fromBuffer);
+  static final _$setForwardBlockedAddresses =
+      $grpc.ClientMethod<$0.ForwardBlockedAddresses, $0.BaseResponse>(
+          '/JettyNat.CoreEngine/SetForwardBlockedAddresses',
+          ($0.ForwardBlockedAddresses value) => value.writeToBuffer(),
+          $0.BaseResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('JettyNat.CoreEngine')
@@ -843,6 +869,21 @@ abstract class CoreEngineServiceBase extends $grpc.Service {
         false,
         ($core.List<$core.int> value) => $0.NullRequest.fromBuffer(value),
         ($0.GetVersionResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.NullRequest, $0.ForwardBlockedAddresses>(
+        'GetForwardBlockedAddresses',
+        getForwardBlockedAddresses_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.NullRequest.fromBuffer(value),
+        ($0.ForwardBlockedAddresses value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.ForwardBlockedAddresses, $0.BaseResponse>(
+        'SetForwardBlockedAddresses',
+        setForwardBlockedAddresses_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.ForwardBlockedAddresses.fromBuffer(value),
+        ($0.BaseResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.PeerBlacklist> getPeerBlacklist_Pre(
@@ -1164,4 +1205,21 @@ abstract class CoreEngineServiceBase extends $grpc.Service {
 
   $async.Future<$0.GetVersionResponse> getVersion(
       $grpc.ServiceCall call, $0.NullRequest request);
+
+  $async.Future<$0.ForwardBlockedAddresses> getForwardBlockedAddresses_Pre(
+      $grpc.ServiceCall $call, $async.Future<$0.NullRequest> $request) async {
+    return getForwardBlockedAddresses($call, await $request);
+  }
+
+  $async.Future<$0.ForwardBlockedAddresses> getForwardBlockedAddresses(
+      $grpc.ServiceCall call, $0.NullRequest request);
+
+  $async.Future<$0.BaseResponse> setForwardBlockedAddresses_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.ForwardBlockedAddresses> $request) async {
+    return setForwardBlockedAddresses($call, await $request);
+  }
+
+  $async.Future<$0.BaseResponse> setForwardBlockedAddresses(
+      $grpc.ServiceCall call, $0.ForwardBlockedAddresses request);
 }

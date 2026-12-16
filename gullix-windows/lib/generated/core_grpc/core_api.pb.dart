@@ -4098,6 +4098,59 @@ class PeerTraffic extends $pb.GeneratedMessage {
   void clearLossRate() => $_clearField(3);
 }
 
+class ForwardBlockedAddresses extends $pb.GeneratedMessage {
+  factory ForwardBlockedAddresses({
+    $core.Iterable<$core.String>? addresses,
+  }) {
+    final result = ForwardBlockedAddresses._();
+    if (addresses != null) result.addresses.addAll(addresses);
+    return result;
+  }
+
+  ForwardBlockedAddresses._();
+
+  factory ForwardBlockedAddresses.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ForwardBlockedAddresses()..mergeFromBuffer(data, registry);
+  factory ForwardBlockedAddresses.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ForwardBlockedAddresses()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ForwardBlockedAddresses',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'JettyNat'),
+      createEmptyInstance: ForwardBlockedAddresses.$_createMessage)
+    ..pPS(1, _omitFieldNames ? '' : 'Addresses', protoName: 'Addresses')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ForwardBlockedAddresses clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ForwardBlockedAddresses copyWith(
+          void Function(ForwardBlockedAddresses) updates) =>
+      super.copyWith((message) => updates(message as ForwardBlockedAddresses))
+          as ForwardBlockedAddresses;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ForwardBlockedAddresses() / ForwardBlockedAddresses.new instead')
+  static ForwardBlockedAddresses create() => ForwardBlockedAddresses._();
+  static $pb.GeneratedMessage $_createMessage() => ForwardBlockedAddresses._();
+  @$core.override
+  ForwardBlockedAddresses createEmptyInstance() => ForwardBlockedAddresses._();
+  @$core.pragma('dart2js:noInline')
+  static ForwardBlockedAddresses getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ForwardBlockedAddresses>(
+          ForwardBlockedAddresses.$_createMessage);
+  static ForwardBlockedAddresses? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<$core.String> get addresses => $_getList(0);
+}
+
 const $core.bool _omitFieldNames =
     $core.bool.fromEnvironment('protobuf.omit_field_names');
 const $core.bool _omitMessageNames =

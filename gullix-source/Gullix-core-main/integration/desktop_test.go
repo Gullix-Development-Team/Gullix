@@ -20,7 +20,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -159,25 +158,6 @@ func must(t *testing.T, r *pb.BaseResponse, e error) {
 	}
 }
 
-func grantForwardPermission(t *testing.T, local, peer *node, capability, address, protocol string) {
-	t.Helper()
-	endpoint, err := netip.ParseAddrPort(address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r, err := local.api.SetPeerPermission(local.ctx, &pb.SetPeerPermissionRequest{
-		PublicKey: peer.pub, Capability: capability, Network: endpoint.Addr().String(), Protocol: protocol,
-		PortStart: uint32(endpoint.Port()), PortEnd: uint32(endpoint.Port()),
-	})
-	must(t, r, err)
-}
-
-func grantForwarding(t *testing.T, consumer, publisher *node, listenAddr, serviceAddr, protocol string) {
-	t.Helper()
-	grantForwardPermission(t, consumer, publisher, JettyNat.CapabilityForwardListen, listenAddr, protocol)
-	grantForwardPermission(t, publisher, consumer, JettyNat.CapabilityForwardDial, serviceAddr, protocol)
-}
-
 func TestSameAccountPublishedForwardRoundTrip(t *testing.T) {
 	binary := os.Getenv("GULLIX_TEST_BINARY")
 	if binary == "" {
@@ -217,7 +197,7 @@ func TestSameAccountPublishedForwardRoundTrip(t *testing.T) {
 	r, err := a.api.DirectConnect(a.ctx, &pb.DirectConnectRequest{Addr: b.udp})
 	must(t, r, err)
 	grants, err := a.api.GetPeerPermissions(a.ctx, &pb.GetPeerPermissionsRequest{PublicKey: b.pub})
-	if err != nil || len(grants.GetGrants()) != 2 {
+	if err != nil || len(grants.GetGrants()) != 1 || grants.Grants[0].Capability != JettyNat.CapabilityTunJoin {
 		t.Fatalf("same-account permission defaults: %v, %v", grants, err)
 	}
 
@@ -354,6 +334,16 @@ func TestDesktopTLSAuthAndTCPRoundTrip(t *testing.T) {
 	must(t, r, e)
 	r, e = a.api.DirectConnect(a.ctx, &pb.DirectConnectRequest{Addr: b.udp})
 	must(t, r, e)
+	grants, err := a.api.GetPeerPermissions(a.ctx, &pb.GetPeerPermissionsRequest{PublicKey: b.pub})
+	if err != nil || len(grants.GetGrants()) != 1 || grants.Grants[0].Capability != JettyNat.CapabilityTunJoin {
+		t.Fatalf("trusted peer TUN default: %v, %v", grants, err)
+	}
+	r, e = a.api.SetPeerPermission(a.ctx, &pb.SetPeerPermissionRequest{PublicKey: b.pub, Capability: JettyNat.CapabilityTunJoin, Remove: true})
+	must(t, r, e)
+	grants, err = a.api.GetPeerPermissions(a.ctx, &pb.GetPeerPermissionsRequest{PublicKey: b.pub})
+	if err != nil || len(grants.GetGrants()) != 0 {
+		t.Fatalf("trusted peer TUN revocation: %v, %v", grants, err)
+	}
 	var peer *pb.InfoDTO
 	for i := 0; i < 50; i++ {
 		list, e := a.api.GetAllConnections(a.ctx, &pb.GetAllConnectionsRequest{})
@@ -401,18 +391,25 @@ func TestDesktopTLSAuthAndTCPRoundTrip(t *testing.T) {
 	defer occupied.Close()
 	occupiedRequest := &pb.OpenForwardRequest{TargetName: peer.Name, ForwardName: services.List[0].Name, ListenAddr: occupied.Addr().String()}
 	_, err = a.api.OpenForward(a.ctx, occupiedRequest)
-	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "对端未获准在此地址和端口监听") {
-		t.Fatalf("expected the forwarding permission gate: %v", err)
-	}
-	grantForwardPermission(t, a, b, JettyNat.CapabilityForwardListen, occupiedRequest.ListenAddr, "tcp")
-	_, err = a.api.OpenForward(a.ctx, occupiedRequest)
 	occupied.Close()
 	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "bind:") {
 		t.Fatalf("expected the occupied port to fail at bind: %v", err)
 	}
 	_, listenPort, _ := net.SplitHostPort(freeTCP(t))
 	listen := net.JoinHostPort("0.0.0.0", listenPort)
-	grantForwarding(t, a, b, listen, echo.Addr().String(), "tcp")
+	request := &pb.OpenForwardRequest{TargetName: peer.Name, ForwardName: services.List[0].Name, ListenAddr: listen}
+	r, e = b.api.SetForwardBlockedAddresses(b.ctx, &pb.ForwardBlockedAddresses{Addresses: []string{"127.0.0.0/8"}})
+	must(t, r, e)
+	blocked, e := b.api.GetForwardBlockedAddresses(b.ctx, &pb.NullRequest{})
+	if e != nil || len(blocked.GetAddresses()) != 1 || blocked.Addresses[0] != "127.0.0.0/8" {
+		t.Fatalf("forwarding blocklist: %v, %v", blocked, e)
+	}
+	_, err = a.api.OpenForward(a.ctx, request)
+	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "发布设备禁止访问该转发目标") {
+		t.Fatalf("expected the publisher to block the target address: %v", err)
+	}
+	r, e = b.api.SetForwardBlockedAddresses(b.ctx, &pb.ForwardBlockedAddresses{})
+	must(t, r, e)
 	// Connect through a real interface rather than loopback when the test
 	// host has a LAN address. A loopback-only bind must fail this round trip.
 	interfaceIP := "127.0.0.1"
@@ -427,7 +424,7 @@ func TestDesktopTLSAuthAndTCPRoundTrip(t *testing.T) {
 		}
 	}
 	t.Logf("testing wildcard TCP mapping through interface %s", interfaceIP)
-	r, e = a.api.OpenForward(a.ctx, &pb.OpenForwardRequest{TargetName: peer.Name, ForwardName: services.List[0].Name, ListenAddr: listen})
+	r, e = a.api.OpenForward(a.ctx, request)
 	must(t, r, e)
 	var socket net.Conn
 	for i := 0; i < 30; i++ {
@@ -461,7 +458,15 @@ func TestDesktopTLSAuthAndTCPRoundTrip(t *testing.T) {
 	if len(active.List) != 1 || !active.List[0].Master || active.List[0].RAddr != listen {
 		t.Fatalf("consumer-side mapping incorrect: %v", active)
 	}
-	r, e = a.api.StopOnForwardServer(a.ctx, &pb.StopOnForwardServerRequest{InfoName: peer.Name, ForwardName: services.List[0].Name})
+	r, e = b.api.SetForwardBlockedAddresses(b.ctx, &pb.ForwardBlockedAddresses{Addresses: []string{ip}})
+	must(t, r, e)
+	if err := socket.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := socket.Read(reply); err == nil || os.IsTimeout(err) {
+		t.Fatalf("blocking an active target should close the TCP connection, got %v", err)
+	}
+	r, e = b.api.SetForwardBlockedAddresses(b.ctx, &pb.ForwardBlockedAddresses{})
 	must(t, r, e)
 	// UDP services use a separate packet-framing path and need a real round trip too.
 	udpEcho, e := net.ListenPacket("udp", "127.0.0.1:0")
@@ -501,7 +506,6 @@ func TestDesktopTLSAuthAndTCPRoundTrip(t *testing.T) {
 	}
 	udpListen := udpSlot.LocalAddr().String()
 	udpSlot.Close()
-	grantForwarding(t, a, b, udpListen, udpEcho.LocalAddr().String(), "udp")
 	r, e = a.api.OpenForward(a.ctx, &pb.OpenForwardRequest{TargetName: peer.Name, ForwardName: udpService, ListenAddr: udpListen})
 	must(t, r, e)
 	packet, e := net.Dial("udp", udpListen)

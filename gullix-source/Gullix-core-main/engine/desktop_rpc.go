@@ -41,48 +41,40 @@ func (s *CoreGrpcServer) TrustPeer(ctx context.Context, r *core_grpc.TrustPeerRe
 }
 
 func (s *CoreGrpcServer) GetPeerPermissions(_ context.Context, r *core_grpc.GetPeerPermissionsRequest) (*core_grpc.GetPeerPermissionsResponse, error) {
-	permission, publishedForward, known := s.coreMgr.GetConfig().PeerPermissionSnapshot(r.GetPublicKey())
+	permission, known := s.coreMgr.GetConfig().PeerPermissionSnapshot(r.GetPublicKey())
 	if !known {
-		return nil, status.Error(codes.NotFound, "设备不在信任列表或同账号设备列表中")
+		return nil, status.Error(codes.NotFound, "设备尚未准入或已被屏蔽")
 	}
 	response := &core_grpc.GetPeerPermissionsResponse{}
 	if permission.TunJoin {
 		response.Grants = append(response.Grants, &core_grpc.PeerPermissionGrant{Capability: JettyNat.CapabilityTunJoin})
 	}
-	if publishedForward {
-		response.Grants = append(response.Grants, &core_grpc.PeerPermissionGrant{Capability: JettyNat.CapabilityPublishedForward})
-	}
-	for _, rule := range permission.ForwardListen {
-		response.Grants = append(response.Grants, permissionGrantDTO(JettyNat.CapabilityForwardListen, rule))
-	}
-	for _, rule := range permission.ForwardDial {
-		response.Grants = append(response.Grants, permissionGrantDTO(JettyNat.CapabilityForwardDial, rule))
-	}
 	return response, nil
 }
 
-func permissionGrantDTO(capability string, rule JettyNat.ForwardPermissionRule) *core_grpc.PeerPermissionGrant {
-	return &core_grpc.PeerPermissionGrant{
-		Capability: capability, Network: rule.Network, Protocol: rule.Protocol,
-		PortStart: uint32(rule.PortStart), PortEnd: uint32(rule.PortEnd),
-	}
-}
-
 func (s *CoreGrpcServer) SetPeerPermission(_ context.Context, r *core_grpc.SetPeerPermissionRequest) (*core_grpc.BaseResponse, error) {
-	if r == nil || r.PortStart > 65535 || r.PortEnd > 65535 {
+	if r == nil || r.GetCapability() != JettyNat.CapabilityTunJoin || r.Network != "" || r.Protocol != "" || r.PortStart != 0 || r.PortEnd != 0 {
 		return nil, status.Error(codes.InvalidArgument, "权限请求参数无效")
 	}
-	rule := JettyNat.ForwardPermissionRule{
-		Network: r.Network, Protocol: r.Protocol,
-		PortStart: uint16(r.PortStart), PortEnd: uint16(r.PortEnd),
-	}
 	cfg := s.coreMgr.GetConfig()
-	if err := cfg.SetPeerPermission(r.PublicKey, r.Capability, rule, r.Remove); err != nil {
+	if err := cfg.SetTunPermission(r.PublicKey, !r.Remove); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 	cfg.EnforcePeerPermissions(r.PublicKey)
 	return &core_grpc.BaseResponse{Success: true}, nil
 }
+
+func (s *CoreGrpcServer) GetForwardBlockedAddresses(context.Context, *core_grpc.NullRequest) (*core_grpc.ForwardBlockedAddresses, error) {
+	return &core_grpc.ForwardBlockedAddresses{Addresses: s.coreMgr.GetConfig().GetForwardBlockedAddresses()}, nil
+}
+
+func (s *CoreGrpcServer) SetForwardBlockedAddresses(_ context.Context, r *core_grpc.ForwardBlockedAddresses) (*core_grpc.BaseResponse, error) {
+	if err := s.coreMgr.GetConfig().SetForwardBlockedAddresses(r.GetAddresses()); err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	return &core_grpc.BaseResponse{Success: true}, nil
+}
+
 func (s *CoreGrpcServer) UpdateConfig(ctx context.Context, r *core_grpc.UpdateConfigRequest) (*core_grpc.BaseResponse, error) {
 	if r.Data == nil {
 		return nil, status.Error(codes.InvalidArgument, "缺少配置")

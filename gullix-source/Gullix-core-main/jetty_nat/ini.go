@@ -21,6 +21,7 @@ import (
 	"core/relaypolicy"
 	"crypto/tls"
 	"errors"
+	"net/netip"
 	"os"
 	"sync"
 	"time"
@@ -37,25 +38,27 @@ const (
 
 // AppConfig 对应整个 ini 文件
 type AppConfig struct {
-	Network           NetworkConfig             `ini:"NetworkConfig"`
-	Key               KeyConfig                 `ini:"KeyConfig"`
-	Common            CommonConfig              `ini:"CommonConfig"`
-	Lighthouse        LighthouseConfig          `ini:"LighthouseConfig"`
-	Forward           ForwardConfig             `ini:"ForwardConfig"`
-	Tun               TunConfig                 `ini:"TunConfig"`
-	FirstTime         bool                      `ini:"FirstTime"`
-	Whitelist         map[string]string         `ini:"-"`
-	PeerPermissions   map[string]PeerPermission `ini:"-"`
-	accountPeers      map[string]string
-	accountPeersUntil time.Time
-	accountPeerSync   accountPeerSync
-	federationRoster  map[string]relaypolicy.Site
-	federationUntil   time.Time
-	peerBlocks        map[string]peerBlock
-	peerBlocksFile    string
-	TlsConfig         *tls.Config  `ini:"-"`
-	QuicConfig        *quic.Config `ini:"-"`
-	mu                sync.RWMutex `ini:"-"`
+	Network                     NetworkConfig             `ini:"NetworkConfig"`
+	Key                         KeyConfig                 `ini:"KeyConfig"`
+	Common                      CommonConfig              `ini:"CommonConfig"`
+	Lighthouse                  LighthouseConfig          `ini:"LighthouseConfig"`
+	Forward                     ForwardConfig             `ini:"ForwardConfig"`
+	Tun                         TunConfig                 `ini:"TunConfig"`
+	FirstTime                   bool                      `ini:"FirstTime"`
+	Whitelist                   map[string]string         `ini:"-"`
+	PeerPermissions             map[string]PeerPermission `ini:"-"`
+	accountPeers                map[string]string
+	accountPeersUntil           time.Time
+	accountPeerSync             accountPeerSync
+	federationRoster            map[string]relaypolicy.Site
+	federationUntil             time.Time
+	peerBlocks                  map[string]peerBlock
+	peerBlocksFile              string
+	forwardBlockedAddresses     []netip.Prefix
+	forwardBlockedAddressesFile string
+	TlsConfig                   *tls.Config  `ini:"-"`
+	QuicConfig                  *quic.Config `ini:"-"`
+	mu                          sync.RWMutex `ini:"-"`
 }
 
 type KeyConfig struct {
@@ -179,6 +182,9 @@ func LoadConfig(filePath string) (*AppConfig, error) {
 	defaultConfig.PeerPermissions = permissions
 	if err := defaultConfig.loadPeerBlocks(filePath); err != nil {
 		return nil, &ConfigError{Code: "CONFIG_READ", Path: defaultConfig.peerBlocksFile, Message: "设备黑名单无法读取", Cause: err}
+	}
+	if err := defaultConfig.loadForwardBlockedAddresses(filePath); err != nil {
+		return nil, &ConfigError{Code: "CONFIG_READ", Path: defaultConfig.forwardBlockedAddressesFile, Message: "转发地址黑名单无法读取", Cause: err}
 	}
 	if defaultConfig.Forward.On {
 		if _, err := loadForwardRules(defaultConfig.Forward.ForwardPath); err != nil {

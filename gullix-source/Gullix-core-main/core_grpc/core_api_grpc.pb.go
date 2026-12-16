@@ -19,45 +19,47 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	CoreEngine_GetPeerBlacklist_FullMethodName        = "/JettyNat.CoreEngine/GetPeerBlacklist"
-	CoreEngine_SetPeerBlock_FullMethodName            = "/JettyNat.CoreEngine/SetPeerBlock"
-	CoreEngine_GetPeerTraffic_FullMethodName          = "/JettyNat.CoreEngine/GetPeerTraffic"
-	CoreEngine_Connect_FullMethodName                 = "/JettyNat.CoreEngine/Connect"
-	CoreEngine_GetDiscoveryPreferences_FullMethodName = "/JettyNat.CoreEngine/GetDiscoveryPreferences"
-	CoreEngine_SetDiscoveryPreferences_FullMethodName = "/JettyNat.CoreEngine/SetDiscoveryPreferences"
-	CoreEngine_GetLocalTopology_FullMethodName        = "/JettyNat.CoreEngine/GetLocalTopology"
-	CoreEngine_GetMyForwardServers_FullMethodName     = "/JettyNat.CoreEngine/GetMyForwardServers"
-	CoreEngine_OpenForward_FullMethodName             = "/JettyNat.CoreEngine/OpenForward"
-	CoreEngine_TrustPeer_FullMethodName               = "/JettyNat.CoreEngine/TrustPeer"
-	CoreEngine_GetPeerPermissions_FullMethodName      = "/JettyNat.CoreEngine/GetPeerPermissions"
-	CoreEngine_SetPeerPermission_FullMethodName       = "/JettyNat.CoreEngine/SetPeerPermission"
-	CoreEngine_GetViewInfo_FullMethodName             = "/JettyNat.CoreEngine/GetViewInfo"
-	CoreEngine_GetAllConnections_FullMethodName       = "/JettyNat.CoreEngine/GetAllConnections"
-	CoreEngine_GetOnForwardServers_FullMethodName     = "/JettyNat.CoreEngine/GetOnForwardServers"
-	CoreEngine_GetCoreConfig_FullMethodName           = "/JettyNat.CoreEngine/GetCoreConfig"
-	CoreEngine_GetInfoByName_FullMethodName           = "/JettyNat.CoreEngine/GetInfoByName"
-	CoreEngine_GetInfoConnections_FullMethodName      = "/JettyNat.CoreEngine/GetInfoConnections"
-	CoreEngine_GetInfoForwards_FullMethodName         = "/JettyNat.CoreEngine/GetInfoForwards"
-	CoreEngine_GetInfoOnForwards_FullMethodName       = "/JettyNat.CoreEngine/GetInfoOnForwards"
-	CoreEngine_SetNewForward_FullMethodName           = "/JettyNat.CoreEngine/SetNewForward"
-	CoreEngine_StopOnForwardServer_FullMethodName     = "/JettyNat.CoreEngine/StopOnForwardServer"
-	CoreEngine_UpdateConfig_FullMethodName            = "/JettyNat.CoreEngine/UpdateConfig"
-	CoreEngine_DeleteForward_FullMethodName           = "/JettyNat.CoreEngine/DeleteForward"
-	CoreEngine_DirectConnect_FullMethodName           = "/JettyNat.CoreEngine/DirectConnect"
-	CoreEngine_JettyConnect_FullMethodName            = "/JettyNat.CoreEngine/JettyConnect"
-	CoreEngine_DisconnectInfoByName_FullMethodName    = "/JettyNat.CoreEngine/DisconnectInfoByName"
-	CoreEngine_RemoveInfoByName_FullMethodName        = "/JettyNat.CoreEngine/RemoveInfoByName"
-	CoreEngine_ReconnectInfoByName_FullMethodName     = "/JettyNat.CoreEngine/ReconnectInfoByName"
-	CoreEngine_RestartEngine_FullMethodName           = "/JettyNat.CoreEngine/RestartEngine"
-	CoreEngine_CloseCore_FullMethodName               = "/JettyNat.CoreEngine/CloseCore"
-	CoreEngine_StartTunMode_FullMethodName            = "/JettyNat.CoreEngine/StartTunMode"
-	CoreEngine_ToPubKeyConnect_FullMethodName         = "/JettyNat.CoreEngine/ToPubKeyConnect"
-	CoreEngine_SubscribeConnect_FullMethodName        = "/JettyNat.CoreEngine/SubscribeConnect"
-	CoreEngine_SubscribeForward_FullMethodName        = "/JettyNat.CoreEngine/SubscribeForward"
-	CoreEngine_SubscribeCurrentSpeed_FullMethodName   = "/JettyNat.CoreEngine/SubscribeCurrentSpeed"
-	CoreEngine_SubscribeCoreMsg_FullMethodName        = "/JettyNat.CoreEngine/SubscribeCoreMsg"
-	CoreEngine_BindConnectEvent_FullMethodName        = "/JettyNat.CoreEngine/BindConnectEvent"
-	CoreEngine_GetVersion_FullMethodName              = "/JettyNat.CoreEngine/GetVersion"
+	CoreEngine_GetPeerBlacklist_FullMethodName           = "/JettyNat.CoreEngine/GetPeerBlacklist"
+	CoreEngine_SetPeerBlock_FullMethodName               = "/JettyNat.CoreEngine/SetPeerBlock"
+	CoreEngine_GetPeerTraffic_FullMethodName             = "/JettyNat.CoreEngine/GetPeerTraffic"
+	CoreEngine_Connect_FullMethodName                    = "/JettyNat.CoreEngine/Connect"
+	CoreEngine_GetDiscoveryPreferences_FullMethodName    = "/JettyNat.CoreEngine/GetDiscoveryPreferences"
+	CoreEngine_SetDiscoveryPreferences_FullMethodName    = "/JettyNat.CoreEngine/SetDiscoveryPreferences"
+	CoreEngine_GetLocalTopology_FullMethodName           = "/JettyNat.CoreEngine/GetLocalTopology"
+	CoreEngine_GetMyForwardServers_FullMethodName        = "/JettyNat.CoreEngine/GetMyForwardServers"
+	CoreEngine_OpenForward_FullMethodName                = "/JettyNat.CoreEngine/OpenForward"
+	CoreEngine_TrustPeer_FullMethodName                  = "/JettyNat.CoreEngine/TrustPeer"
+	CoreEngine_GetPeerPermissions_FullMethodName         = "/JettyNat.CoreEngine/GetPeerPermissions"
+	CoreEngine_SetPeerPermission_FullMethodName          = "/JettyNat.CoreEngine/SetPeerPermission"
+	CoreEngine_GetViewInfo_FullMethodName                = "/JettyNat.CoreEngine/GetViewInfo"
+	CoreEngine_GetAllConnections_FullMethodName          = "/JettyNat.CoreEngine/GetAllConnections"
+	CoreEngine_GetOnForwardServers_FullMethodName        = "/JettyNat.CoreEngine/GetOnForwardServers"
+	CoreEngine_GetCoreConfig_FullMethodName              = "/JettyNat.CoreEngine/GetCoreConfig"
+	CoreEngine_GetInfoByName_FullMethodName              = "/JettyNat.CoreEngine/GetInfoByName"
+	CoreEngine_GetInfoConnections_FullMethodName         = "/JettyNat.CoreEngine/GetInfoConnections"
+	CoreEngine_GetInfoForwards_FullMethodName            = "/JettyNat.CoreEngine/GetInfoForwards"
+	CoreEngine_GetInfoOnForwards_FullMethodName          = "/JettyNat.CoreEngine/GetInfoOnForwards"
+	CoreEngine_SetNewForward_FullMethodName              = "/JettyNat.CoreEngine/SetNewForward"
+	CoreEngine_StopOnForwardServer_FullMethodName        = "/JettyNat.CoreEngine/StopOnForwardServer"
+	CoreEngine_UpdateConfig_FullMethodName               = "/JettyNat.CoreEngine/UpdateConfig"
+	CoreEngine_DeleteForward_FullMethodName              = "/JettyNat.CoreEngine/DeleteForward"
+	CoreEngine_DirectConnect_FullMethodName              = "/JettyNat.CoreEngine/DirectConnect"
+	CoreEngine_JettyConnect_FullMethodName               = "/JettyNat.CoreEngine/JettyConnect"
+	CoreEngine_DisconnectInfoByName_FullMethodName       = "/JettyNat.CoreEngine/DisconnectInfoByName"
+	CoreEngine_RemoveInfoByName_FullMethodName           = "/JettyNat.CoreEngine/RemoveInfoByName"
+	CoreEngine_ReconnectInfoByName_FullMethodName        = "/JettyNat.CoreEngine/ReconnectInfoByName"
+	CoreEngine_RestartEngine_FullMethodName              = "/JettyNat.CoreEngine/RestartEngine"
+	CoreEngine_CloseCore_FullMethodName                  = "/JettyNat.CoreEngine/CloseCore"
+	CoreEngine_StartTunMode_FullMethodName               = "/JettyNat.CoreEngine/StartTunMode"
+	CoreEngine_ToPubKeyConnect_FullMethodName            = "/JettyNat.CoreEngine/ToPubKeyConnect"
+	CoreEngine_SubscribeConnect_FullMethodName           = "/JettyNat.CoreEngine/SubscribeConnect"
+	CoreEngine_SubscribeForward_FullMethodName           = "/JettyNat.CoreEngine/SubscribeForward"
+	CoreEngine_SubscribeCurrentSpeed_FullMethodName      = "/JettyNat.CoreEngine/SubscribeCurrentSpeed"
+	CoreEngine_SubscribeCoreMsg_FullMethodName           = "/JettyNat.CoreEngine/SubscribeCoreMsg"
+	CoreEngine_BindConnectEvent_FullMethodName           = "/JettyNat.CoreEngine/BindConnectEvent"
+	CoreEngine_GetVersion_FullMethodName                 = "/JettyNat.CoreEngine/GetVersion"
+	CoreEngine_GetForwardBlockedAddresses_FullMethodName = "/JettyNat.CoreEngine/GetForwardBlockedAddresses"
+	CoreEngine_SetForwardBlockedAddresses_FullMethodName = "/JettyNat.CoreEngine/SetForwardBlockedAddresses"
 )
 
 // CoreEngineClient is the client API for CoreEngine service.
@@ -108,6 +110,8 @@ type CoreEngineClient interface {
 	// Stream unknown inbound peer requests to the local authenticated desktop for approval.
 	BindConnectEvent(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[Decision, ConnEvent], error)
 	GetVersion(ctx context.Context, in *NullRequest, opts ...grpc.CallOption) (*GetVersionResponse, error)
+	GetForwardBlockedAddresses(ctx context.Context, in *NullRequest, opts ...grpc.CallOption) (*ForwardBlockedAddresses, error)
+	SetForwardBlockedAddresses(ctx context.Context, in *ForwardBlockedAddresses, opts ...grpc.CallOption) (*BaseResponse, error)
 }
 
 type coreEngineClient struct {
@@ -547,6 +551,26 @@ func (c *coreEngineClient) GetVersion(ctx context.Context, in *NullRequest, opts
 	return out, nil
 }
 
+func (c *coreEngineClient) GetForwardBlockedAddresses(ctx context.Context, in *NullRequest, opts ...grpc.CallOption) (*ForwardBlockedAddresses, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ForwardBlockedAddresses)
+	err := c.cc.Invoke(ctx, CoreEngine_GetForwardBlockedAddresses_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreEngineClient) SetForwardBlockedAddresses(ctx context.Context, in *ForwardBlockedAddresses, opts ...grpc.CallOption) (*BaseResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BaseResponse)
+	err := c.cc.Invoke(ctx, CoreEngine_SetForwardBlockedAddresses_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CoreEngineServer is the server API for CoreEngine service.
 // All implementations must embed UnimplementedCoreEngineServer
 // for forward compatibility.
@@ -595,6 +619,8 @@ type CoreEngineServer interface {
 	// Stream unknown inbound peer requests to the local authenticated desktop for approval.
 	BindConnectEvent(grpc.BidiStreamingServer[Decision, ConnEvent]) error
 	GetVersion(context.Context, *NullRequest) (*GetVersionResponse, error)
+	GetForwardBlockedAddresses(context.Context, *NullRequest) (*ForwardBlockedAddresses, error)
+	SetForwardBlockedAddresses(context.Context, *ForwardBlockedAddresses) (*BaseResponse, error)
 	mustEmbedUnimplementedCoreEngineServer()
 }
 
@@ -721,6 +747,12 @@ func (UnimplementedCoreEngineServer) BindConnectEvent(grpc.BidiStreamingServer[D
 }
 func (UnimplementedCoreEngineServer) GetVersion(context.Context, *NullRequest) (*GetVersionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetVersion not implemented")
+}
+func (UnimplementedCoreEngineServer) GetForwardBlockedAddresses(context.Context, *NullRequest) (*ForwardBlockedAddresses, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetForwardBlockedAddresses not implemented")
+}
+func (UnimplementedCoreEngineServer) SetForwardBlockedAddresses(context.Context, *ForwardBlockedAddresses) (*BaseResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetForwardBlockedAddresses not implemented")
 }
 func (UnimplementedCoreEngineServer) mustEmbedUnimplementedCoreEngineServer() {}
 func (UnimplementedCoreEngineServer) testEmbeddedByValue()                    {}
@@ -1406,6 +1438,42 @@ func _CoreEngine_GetVersion_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CoreEngine_GetForwardBlockedAddresses_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NullRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreEngineServer).GetForwardBlockedAddresses(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CoreEngine_GetForwardBlockedAddresses_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreEngineServer).GetForwardBlockedAddresses(ctx, req.(*NullRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CoreEngine_SetForwardBlockedAddresses_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ForwardBlockedAddresses)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreEngineServer).SetForwardBlockedAddresses(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CoreEngine_SetForwardBlockedAddresses_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreEngineServer).SetForwardBlockedAddresses(ctx, req.(*ForwardBlockedAddresses))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CoreEngine_ServiceDesc is the grpc.ServiceDesc for CoreEngine service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1548,6 +1616,14 @@ var CoreEngine_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetVersion",
 			Handler:    _CoreEngine_GetVersion_Handler,
+		},
+		{
+			MethodName: "GetForwardBlockedAddresses",
+			Handler:    _CoreEngine_GetForwardBlockedAddresses_Handler,
+		},
+		{
+			MethodName: "SetForwardBlockedAddresses",
+			Handler:    _CoreEngine_SetForwardBlockedAddresses_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

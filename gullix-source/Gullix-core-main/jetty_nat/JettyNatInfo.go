@@ -43,12 +43,13 @@ type Info struct {
 	remoteForwardMu   sync.Mutex
 	forwardWorkers    sync.WaitGroup
 	stoppedForwards   map[string]time.Time
-	requestedForwards map[string]string
+	requestedForwards map[string]*forwardRequest
 	isRelay           bool
 	relayPubKey       string
 	relayBandwidth    *relayBandwidthLimiter
 	authenticated     chan struct{}
 	authorized        chan struct{}
+	approvedOnce      bool
 	lastRTT           time.Duration
 	tunSetupMu        sync.Mutex
 	lastTunAttempt    time.Time
@@ -422,6 +423,14 @@ func (info *Info) SetActiveTimeSinceConnect() {
 }
 
 func (info *Info) OpenForward(forward *Forward) error {
+	m := GetManager()
+	if m == nil || !info.peerAuthorized() {
+		return errors.New("对端身份尚未准入")
+	}
+	key := info.GetPubKey()
+	if err := m.checkPublishedForward(key, forward); err != nil {
+		return err
+	}
 
 	msg := Msg{
 		ChID:    0,
@@ -441,7 +450,7 @@ func (info *Info) OpenForward(forward *Forward) error {
 	}
 
 	forward.Master = false
-	err = info.StartForward(forward)
+	err = info.startPublishedForward(m, key, forward)
 	if err != nil {
 		logger.Sugar.Error(err)
 		return err
@@ -450,25 +459,72 @@ func (info *Info) OpenForward(forward *Forward) error {
 	return nil
 }
 
+const forwardRequestTimeout = 30 * time.Second
+
+type forwardRequest struct {
+	address  string
+	deadline time.Time
+}
+
+func (info *Info) registerForwardRequest(name, address string) *forwardRequest {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	now := time.Now()
+	for key, request := range info.requestedForwards {
+		if !now.Before(request.deadline) {
+			delete(info.requestedForwards, key)
+		}
+	}
+	if info.Forwards[name] != nil || info.requestedForwards[name] != nil {
+		return nil
+	}
+	if info.requestedForwards == nil {
+		info.requestedForwards = make(map[string]*forwardRequest)
+	}
+	request := &forwardRequest{address: address, deadline: now.Add(forwardRequestTimeout)}
+	info.requestedForwards[name] = request
+	return request
+}
+
+func (info *Info) removeForwardRequest(name string, request *forwardRequest) {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	if info.requestedForwards[name] == request {
+		delete(info.requestedForwards, name)
+	}
+}
+
+func (info *Info) takeForwardRequest(name, address string) bool {
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	request := info.requestedForwards[name]
+	if request == nil || request.address != address || !time.Now().Before(request.deadline) {
+		return false
+	}
+	delete(info.requestedForwards, name)
+	return true
+}
+
+func (info *Info) startPublishedForward(m *NatInfoManager, key string, forward *Forward) error {
+	info.remoteForwardMu.Lock()
+	if err := m.checkPublishedForward(key, forward); err != nil {
+		info.remoteForwardMu.Unlock()
+		_ = info.ControlStreamSendMsg(Msg{Type: ForwardStopMsg, Message: forward.Name})
+		return err
+	}
+	defer info.remoteForwardMu.Unlock()
+	return info.StartForward(forward)
+}
+
 func (info *Info) SendOpenForwardName(name string, RAddr string) (bool, error) {
 	if !IsValidIPPort(RAddr) {
 		return false, fmt.Errorf("地址不合法:%s", RAddr)
 	}
-	info.mu.Lock()
-	if _, active := info.Forwards[name]; active || info.requestedForwards[name] != "" {
-		info.mu.Unlock()
+	request := info.registerForwardRequest(name, RAddr)
+	if request == nil {
 		return false, fmt.Errorf("已有正在转发的同名，同对象服务:%s", name)
 	}
-	if info.requestedForwards == nil {
-		info.requestedForwards = make(map[string]string)
-	}
-	info.requestedForwards[name] = RAddr
-	info.mu.Unlock()
-	defer func() {
-		info.mu.Lock()
-		delete(info.requestedForwards, name)
-		info.mu.Unlock()
-	}()
+	defer info.removeForwardRequest(name, request)
 
 	msg := Msg{
 		Type:    ForwardName,
@@ -495,10 +551,12 @@ func (info *Info) SendOpenForwardByLAddrProto(LAddr string, Proto string, RAddr 
 		return false, fmt.Errorf("地址不合法:%s", RAddr)
 	}
 
-	name := fmt.Sprintf("%s|%s|%s", info.Name, LAddr, Proto)
-	if info.HasForward(name) {
+	name := fmt.Sprintf("%s|%s|%s", info.GetName(), LAddr, Proto)
+	request := info.registerForwardRequest(name, RAddr)
+	if request == nil {
 		return false, fmt.Errorf("已有正在转发的同名，同对象服务:%s", name)
 	}
+	defer info.removeForwardRequest(name, request)
 
 	msg := Msg{
 		Type:    "ForwardServerByLAddrProto",
