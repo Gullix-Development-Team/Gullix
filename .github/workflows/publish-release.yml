@@ -37,17 +37,11 @@ jobs:
             echo "release_version=$release_version"
             echo "app_version=$app_version"
           } >> "$GITHUB_OUTPUT"
-  clients-and-docker:
+  packages:
     needs: version
     uses: ./.github/workflows/release.yml
     with:
       release_version: ${{ needs.version.outputs.release_version }}
-  tui:
-    needs: version
-    uses: ./.github/workflows/tui.yml
-    with:
-      source_tag: ${{ needs.version.outputs.tag }}
-      source_revision: ${{ github.sha }}
   v3s:
     needs: version
     uses: ./.github/workflows/v3s.yml
@@ -56,7 +50,7 @@ jobs:
       package_revision: '2'
   attach:
     if: ${{ !cancelled() && github.event_name == 'release' && needs.version.result == 'success' }}
-    needs: [version, clients-and-docker, tui, v3s]
+    needs: [version, packages, v3s]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -85,7 +79,7 @@ jobs:
         if: steps.release.outputs.immutable != 'true'
         with:
           path: artifacts
-      - name: Attach verified packages and SHA-256 checksums
+      - name: Attach verified packages and update SHA256SUMS
         if: steps.release.outputs.immutable != 'true'
         env:
           GH_TOKEN: ${{ github.token }}

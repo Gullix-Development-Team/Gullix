@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage:
-  verify-packages.sh --component desktop|node --version VERSION --arch amd64|arm64 \
+  verify-packages.sh --component desktop|node --version VERSION --arch amd64|arm64|x86 \
     --dir DIR [--formats deb,rpm,archlinux]
 EOF
 }
@@ -51,8 +51,10 @@ case "$component" in
   desktop|node) ;;
   *) printf 'Pass --component desktop or --component node.\n' >&2; exit 2 ;;
 esac
-case "$arch" in
-  amd64|arm64) ;;
+case "$component:$arch" in
+  *:amd64) deb_arch=amd64; rpm_arch=x86_64; arch_arch=x86_64 ;;
+  *:arm64) deb_arch=arm64; rpm_arch=aarch64; arch_arch=aarch64 ;;
+  node:x86) deb_arch=i386; rpm_arch=i386; arch_arch=i686 ;;
   *) printf 'Unsupported architecture: %s\n' "$arch" >&2; exit 2 ;;
 esac
 [ -n "$version" ] || { printf 'Pass --version.\n' >&2; exit 2; }
@@ -62,11 +64,6 @@ case "$formats" in
 esac
 dir=$(realpath -m -- "$dir")
 [ -d "$dir" ] || { printf 'Directory not found: %s\n' "$dir" >&2; exit 1; }
-
-case "$arch" in
-  amd64) rpm_arch=x86_64; arch_arch=x86_64 ;;
-  arm64) rpm_arch=aarch64; arch_arch=aarch64 ;;
-esac
 
 if [ "$component" = desktop ]; then
   package=gullix
@@ -160,7 +157,7 @@ check_deb() {
     "$version"|"$version"-*) ;;
     *) printf 'Unexpected deb version in %s\n' "$file" >&2; exit 1 ;;
   esac
-  [ "$(dpkg-deb --field "$file" Architecture)" = "$arch" ]
+  [ "$(dpkg-deb --field "$file" Architecture)" = "$deb_arch" ]
   assert_contains "$(dpkg-deb --field "$file" Maintainer)" 'Gullord'
   local contents
   contents=$(dpkg-deb --contents "$file")

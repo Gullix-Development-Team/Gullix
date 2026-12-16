@@ -8,7 +8,8 @@ server.
 ## GitHub Release 构建清单
 
 发布 GitHub Release 时，**Build and attach GitHub Release packages** 会从该
-Release 的标签提交构建。先把工作流合入发布分支，再更新
+Release 的标签提交运行 [`release.yml`](../.github/workflows/release.yml)，构建客户端、
+节点和 Docker 镜像。先把工作流合入发布分支，再更新
 [`gullix-windows/pubspec.yaml`](../gullix-windows/pubspec.yaml) 的版本和 Android
 构建号。例如标签 `v26.2` 对应应用版本 `26.2.0+18`。保存 Release 草稿后，点击
 **Publish release** 才会自动触发。
@@ -18,15 +19,26 @@ Release 的标签提交构建。先把工作流合入发布分支，再更新
 | Windows 图形客户端 | amd64、arm64 | 安装 `.exe`、便携 `.zip` | 自动附到 Release |
 | macOS | Universal（Intel、Apple Silicon） | `.dmg` | 自动附到 Release，使用 ad hoc 签名 |
 | Linux 图形客户端 | amd64、arm64 | `.tar.gz`、`.deb`、`.rpm`、`.pkg.tar.zst` | 自动附到 Release |
-| Linux TUI 节点 | amd64、arm64、armv7 | `.tar.gz`，amd64 和 arm64 另有 `.deb`、`.rpm`、`.pkg.tar.zst` | 自动附到 Release |
-| Windows TUI | amd64、arm64 | 安装 `.exe` | 自动附到 Release |
+| Linux TUI 节点 | amd64、arm64、armv7、x86（32 位） | `.tar.gz`，amd64、arm64 和 x86 另有 `.deb`、`.rpm`、`.pkg.tar.zst` | 自动附到 Release |
+| Windows TUI | amd64、arm64、x86（32 位） | 安装 `.exe` | 自动附到 Release |
 | Docker TUI | amd64、arm64 | 镜像 `.tar.gz` | 自动附到 Release |
 | 全志 V3s 应用 | armv7 | BusyBox 节点 `.tar.gz`、opkg `.ipk`（修订号 `2`） | 通过 Cortex-A7 仿真验证后自动附到 Release |
 | Android | arm64-v8a、x86_64 | 未签名的双架构 `.apk` | 从 Actions 的 `android-unsigned` 下载，使用发布密钥签名和验签后手动上传 |
 | 全志 V3s 内核 | armv7 | 内核和配套模块归档 | 手动运行 **Build and verify Gullix V3s updates**，上板验证后上传 |
 
-自动上传的包各带一个 `.sha256` 文件。同一次运行里构建通过的平台可以照常
-上传。部分构建失败时，在 Actions 中重跑失败的任务即可补包，已有同名文件会保留。
+Release 附件共用一个 `SHA256SUMS` 文件，每行记录一个文件的 SHA-256 与文件名。
+同一次运行里构建通过的平台可以照常上传。部分构建失败时，在 Actions 中重跑失败的
+任务即可补包，已有同名安装包会保留。手动补传签名 APK 或其他附件后，可用有仓库
+写权限的 GitHub CLI 从仓库根目录重新生成并上传清单。
+
+```bash
+export GITHUB_REPOSITORY=Gullix-Development-Team/Gullix
+export RELEASE_TAG=v26.3
+RELEASE_ID=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq .id)
+export RELEASE_ID
+bash .github/scripts/publish-release-checksums.sh
+```
+
 如需 Developer ID 签名和 Apple 公证，请用发布方凭据处理 DMG。
 
 如果仓库启用了不可变 Release，发布后包会留在 Actions。要在发布前准备文件，
@@ -43,7 +55,8 @@ gh workflow run publish-release.yml --ref v26.2
 
 Use **Build release packages** in GitHub Actions for Windows amd64/arm64,
 Linux amd64/arm64 desktops, the macOS universal app, the Android APK and
-Docker TUI archives. The **Test Gullix TUI** workflow runs Go unit tests on Linux
+Docker TUI archives. Select `all` or `tui` to build the Windows TUI and Linux
+node packages, including x86. The **Test Gullix TUI** workflow runs Go unit tests on Linux
 and Windows for pushes and pull requests that touch the core or its workflows.
 
 Push a version tag such as `v26.1` to run **Build and verify Gullix TUI release**.
@@ -80,7 +93,7 @@ and its data directory remain under the signed-in user. A new core process
 requires new authorization. The macOS verification workflow checks the helper
 and real utun setup with a non-root test process and a privileged subprocess.
 
-Build headless Linux amd64/arm64/armv7 archives with:
+Build headless Linux amd64/arm64/armv7/x86 archives with:
 
 ```powershell
 ./gullix-source/Gullix-core-main/deploy/node/build-release.ps1 -Version 0.7.5

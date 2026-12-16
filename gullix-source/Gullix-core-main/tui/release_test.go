@@ -21,12 +21,14 @@ func checksumEntry(filename string) string {
 func TestCheckTUIRelease(t *testing.T) {
 	const (
 		linuxARMv7 = "Gullix-node-0.7.4-linux-armv7.tar.gz"
+		linuxX86   = "Gullix-node-0.7.5-linux-x86.tar.gz"
 		windowsX64 = "Gullix-TUI-0.7.10-windows-amd64-Setup.exe"
 		windowsARM = "Gullix-TUI-0.7.11-windows-arm64-Setup.exe"
+		windowsX86 = "Gullix-TUI-0.7.12-windows-x86-Setup.exe"
 		desktopX64 = "Gullix-9.9.9-Windows-amd64-Setup.exe"
 	)
-	linuxOnly := checksumEntry(linuxARMv7) + checksumEntry("Gullix-node-0.7.12-linux-arm64.tar.gz") + checksumEntry(desktopX64)
-	windows := checksumEntry(windowsX64) + checksumEntry("Gullix-TUI-0.7.9-windows-amd64-Setup.exe") + checksumEntry(windowsARM) + checksumEntry(desktopX64) +
+	linuxOnly := checksumEntry(linuxARMv7) + checksumEntry(linuxX86) + checksumEntry("Gullix-node-0.7.12-linux-arm64.tar.gz") + checksumEntry(desktopX64)
+	windows := checksumEntry(windowsX64) + checksumEntry("Gullix-TUI-0.7.9-windows-amd64-Setup.exe") + checksumEntry(windowsARM) + checksumEntry(windowsX86) + checksumEntry(desktopX64) +
 		strings.Repeat("z", 64) + "  Gullix-TUI-9.0.0-windows-amd64-Setup.exe\n"
 	for _, tc := range []struct {
 		name, goos, arch, installed string
@@ -36,7 +38,9 @@ func TestCheckTUIRelease(t *testing.T) {
 	}{
 		{"Windows x64 uses numeric version order", "windows", "amd64", "0.7.8", windows, windowsX64, "Update available · 0.7.10", http.StatusOK, false},
 		{"Windows arm64 finds its own installer", "windows", "arm64", "0.7.9", windows, windowsARM, "Update available · 0.7.11", http.StatusOK, false},
+		{"Windows 386 selects the x86 installer", "windows", "386", "0.7.11", windows, windowsX86, "Update available · 0.7.12", http.StatusOK, false},
 		{"Linux ARM uses the armv7 node", "linux", "arm", "0.7.3", linuxOnly, linuxARMv7, "Update available · 0.7.4", http.StatusOK, false},
+		{"Linux 386 selects the x86 archive", "linux", "386", "0.7.4", linuxOnly, linuxX86, "Update available · 0.7.5", http.StatusOK, false},
 		{"installed is current", "linux", "arm", "0.7.4", linuxOnly, linuxARMv7, "You have the latest release", http.StatusOK, false},
 		{"installed is ahead", "linux", "arm", "0.7.5", linuxOnly, linuxARMv7, "Installed version is newer than the published release", http.StatusOK, false},
 		{"desktop installer is excluded", "windows", "amd64", "0.7.3", linuxOnly, "", "No TUI package is published for this platform", 0, false},

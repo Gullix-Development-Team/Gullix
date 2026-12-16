@@ -8,7 +8,6 @@ on:
     inputs:
       source_tag:
         type: string
-        required: true
       source_revision:
         type: string
         required: true
@@ -34,23 +33,28 @@ jobs:
     timeout-minutes: 5
     outputs:
       revision: ${{ steps.revision.outputs.sha }}
-      version: ${{ steps.tag.outputs.version }}
+      version: ${{ steps.revision.outputs.version }}
+      x86: ${{ steps.revision.outputs.x86 }}
     steps:
-      - name: Validate release tag and determine the package version
+      - name: Select the TUI source
         id: tag
         env:
           RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.source_tag }}
           SOURCE_REVISION: ${{ inputs.source_revision }}
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]{1,5}\.[0-9]{1,5}(\.[0-9]{1,5})?$ ]]; then
+          if [[ -n "$RELEASE_TAG" && ! "$RELEASE_TAG" =~ ^v[0-9]{1,5}\.[0-9]{1,5}(\.[0-9]{1,5})?$ ]]; then
             echo '::error::Select a release tag such as v26.1 or v26.1.1.'
             exit 1
           fi
-          ref="refs/tags/$RELEASE_TAG"
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             ref="$GITHUB_SHA"
           elif [[ -n "$SOURCE_REVISION" ]]; then
             ref="$SOURCE_REVISION"
+          elif [[ -n "$RELEASE_TAG" ]]; then
+            ref="refs/tags/$RELEASE_TAG"
+          else
+            echo '::error::A source tag or commit is required.'
+            exit 1
           fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
@@ -58,17 +62,33 @@ jobs:
         with:
           ref: ${{ steps.tag.outputs.ref }}
           persist-credentials: false
-      - name: Resolve release commit
+      - name: Resolve the TUI build version
         id: revision
+        env:
+          TAG_VERSION: ${{ steps.tag.outputs.version }}
         run: |
+          version=$TAG_VERSION
+          if [[ -z "$version" ]]; then
+            version=$(sed -n 's/^version: *\([0-9.]*\)+[0-9][0-9]*[[:space:]]*$/\1/p' gullix-windows/pubspec.yaml)
+          fi
+          if [[ ! "$version" =~ ^[0-9]{1,5}\.[0-9]{1,5}(\.[0-9]{1,5})?$ ]]; then
+            echo '::error::Could not determine the TUI build version.'
+            exit 1
+          fi
           sha=$(git rev-parse --verify HEAD)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # Manually selected older source tags may predate the x86 build targets.
+          if grep -qF "'windows-x86'" gullix-source/Gullix-core-main/deploy/node/build-release.ps1; then
+            echo 'x86=true' >> "$GITHUB_OUTPUT"
+          fi
   linux:
     needs: source
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       TUI_VERSION: ${{ needs.source.outputs.version }}
+      PACKAGE_ARCHES: ${{ needs.source.outputs.x86 == 'true' && 'amd64 arm64 x86' || 'amd64 arm64' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -94,7 +114,8 @@ jobs:
         working-directory: gullix-source/Gullix-core-main
         run: |
           set -euo pipefail
-          for arch in amd64 arm64; do
+          read -r -a architectures <<< "$PACKAGE_ARCHES"
+          for arch in "${architectures[@]}"; do
             bash ../../packaging/linux/build-packages.sh \
               --component node \
               --version "$TUI_VERSION" \
@@ -113,11 +134,29 @@ jobs:
       - name: Verify Linux package formats
         run: |
           set -euo pipefail
-          for arch in amd64 arm64; do
+          read -r -a architectures <<< "$PACKAGE_ARCHES"
+          for arch in "${architectures[@]}"; do
             bash packaging/linux/verify-packages.sh \
               --component node --version "$TUI_VERSION" --arch "$arch" \
               --dir "gullix-source/Gullix-core-main/dist/node"
           done
+      - name: Verify and run the 32-bit Linux node archive
+        if: needs.source.outputs.x86 == 'true'
+        working-directory: gullix-source/Gullix-core-main
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          archive="Gullix-node-${TUI_VERSION}-linux-x86.tar.gz"
+          (cd dist/node && sha256sum -c "$archive.sha256")
+          tar -xzf "dist/node/$archive" -C "$RUNNER_TEMP"
+          pkg="$RUNNER_TEMP/${archive%.tar.gz}"
+          for binary in gullix-core gullix-init gullix-tui; do
+            readelf -h "$pkg/$binary" | grep -E 'Machine:[[:space:]]+Intel 80386'
+          done
+          prefix="$RUNNER_TEMP/gullix-x86"
+          data="$RUNNER_TEMP/gullix-x86-identity"
+          linux32 sh "$pkg/install.sh" --prefix "$prefix" --data-dir "$data" --name Linux-X86-Smoke
+          test "$("$prefix/bin/gullix-tui" --version)" = "$TUI_VERSION"
       - name: Run integration tests against the packaged core
         working-directory: gullix-source/Gullix-core-main
         run: |
@@ -252,6 +291,7 @@ jobs:
     timeout-minutes: 35
     env:
       TUI_VERSION: ${{ needs.source.outputs.version }}
+      WINDOWS_TARGETS: ${{ needs.source.outputs.x86 == 'true' && 'windows-amd64,windows-arm64,windows-x86' || 'windows-amd64,windows-arm64' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -264,7 +304,7 @@ jobs:
       - name: Run Go unit tests
         working-directory: gullix-source/Gullix-core-main
         run: go test ./... -count=1 -timeout=2m
-      - name: Build and package both Windows architectures
+      - name: Build and package Windows TUI installers
         shell: pwsh
         run: |
           if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and
@@ -272,7 +312,7 @@ jobs:
             choco install innosetup --no-progress -y
             if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
           }
-          ./gullix-source/Gullix-core-main/deploy/node/build-release.ps1 -Version $env:TUI_VERSION -Targets windows-amd64,windows-arm64
+          ./gullix-source/Gullix-core-main/deploy/node/build-release.ps1 -Version $env:TUI_VERSION -Targets ($env:WINDOWS_TARGETS -split ',')
       - name: Run integration tests against the packaged x64 core
         shell: pwsh
         working-directory: gullix-source/Gullix-core-main
@@ -303,6 +343,33 @@ jobs:
           }
           if ((& $tui --version) -ne $env:TUI_VERSION -or $LASTEXITCODE -ne 0) { throw 'Installed terminal did not run' }
           & $tui --data-dir $identity --init 'Windows-Smoke'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install and run the 32-bit Windows TUI
+        if: needs.source.outputs.x86 == 'true'
+        shell: pwsh
+        working-directory: gullix-source/Gullix-core-main
+        run: |
+          $package = (Resolve-Path "dist/node/Gullix-TUI-${env:TUI_VERSION}-windows-x86-Setup.exe").Path
+          $installed = Join-Path $env:RUNNER_TEMP 'Gullix TUI x86 Smoke'
+          $identity = Join-Path $env:RUNNER_TEMP 'Gullix TUI x86 Identity'
+          $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="{0}" /NOICONS /LANG=en' -f $installed
+          $setup = Start-Process -FilePath $package -WindowStyle Hidden -Wait -PassThru -ArgumentList $arguments
+          if ($setup.ExitCode -ne 0) { throw "x86 installer failed with $($setup.ExitCode)" }
+          foreach ($binary in @('gullix-core.exe', 'gullix-init.exe', 'gullix-tui.exe', 'wintun.dll')) {
+            $reader = [IO.BinaryReader]::new([IO.File]::OpenRead((Join-Path $installed $binary)))
+            try {
+              $reader.BaseStream.Position = 0x3C
+              $reader.BaseStream.Position = $reader.ReadUInt32()
+              if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x014C) {
+                throw "$binary is not an x86 PE binary"
+              }
+            } finally {
+              $reader.Dispose()
+            }
+          }
+          $tui = Join-Path $installed 'gullix-tui.exe'
+          if ((& $tui --version) -ne $env:TUI_VERSION -or $LASTEXITCODE -ne 0) { throw 'Installed x86 terminal did not run' }
+          & $tui --data-dir $identity --init 'Windows-X86-Smoke'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' || inputs.upload_artifacts

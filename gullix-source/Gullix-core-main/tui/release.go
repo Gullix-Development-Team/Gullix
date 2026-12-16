@@ -232,16 +232,19 @@ func cleanReleaseNotes(text string) string {
 }
 
 func tuiPackagePattern(goos, goarch string) (prefix, suffix string) {
+	if goarch == "386" {
+		goarch = "x86"
+	}
 	switch goos {
 	case "windows":
-		if goarch == "amd64" || goarch == "arm64" {
+		if goarch == "amd64" || goarch == "arm64" || goarch == "x86" {
 			return "Gullix-TUI-", "-windows-" + goarch + "-Setup.exe"
 		}
 	case "linux":
 		switch goarch {
 		case "arm":
 			return "Gullix-node-", "-linux-armv7.tar.gz"
-		case "amd64", "arm64":
+		case "amd64", "arm64", "x86":
 			return "Gullix-node-", "-linux-" + goarch + ".tar.gz"
 		}
 	}

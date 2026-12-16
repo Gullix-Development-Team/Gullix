@@ -1,7 +1,7 @@
 param(
   [ValidatePattern('^\d{1,5}\.\d{1,5}(?:\.\d{1,5})?$')][string]$Version = '0.7.5',
   [string]$Go = 'go',
-  [ValidateSet('linux-amd64','linux-arm64','linux-armv7','windows-amd64','windows-arm64')][string[]]$Targets = @('linux-amd64','linux-arm64','linux-armv7'),
+  [ValidateSet('linux-amd64','linux-arm64','linux-armv7','linux-x86','windows-amd64','windows-arm64','windows-x86')][string[]]$Targets = @('linux-amd64','linux-arm64','linux-armv7','linux-x86'),
   [string]$OutputDir = '',
   [string]$InstallerCompiler = '',
   [string]$WintunArchive = '',
@@ -47,7 +47,11 @@ try {
   foreach ($platform in $Targets) {
     $os, $arch = $platform.Split('-')
     $env:GOOS = $os
-    $env:GOARCH = if ($arch -eq 'armv7') { 'arm' } else { $arch }
+    $env:GOARCH = switch ($arch) {
+      'armv7' { 'arm' }
+      'x86' { '386' }
+      default { $arch }
+    }
     $env:GOARM = if ($arch -eq 'armv7') { '7' } else { $null }
     $suffix = if ($os -eq 'windows') { '.exe' } else { '' }
     $name = if ($os -eq 'windows') { "Gullix-TUI-$Version-$platform" } else { "Gullix-node-$Version-$platform" }

@@ -39,6 +39,7 @@ esac
 pkg=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 case "$(uname -s):$(uname -m)" in
     Linux:x86_64) arch=amd64 ;;
+    Linux:i[3456]86) arch=x86 ;;
     Linux:aarch64|Linux:arm64) arch=arm64 ;;
     Linux:armv7l) arch=armv7 ;;
     *) printf 'Unsupported Linux architecture.\n' >&2; exit 1 ;;

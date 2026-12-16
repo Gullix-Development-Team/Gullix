@@ -7,7 +7,7 @@ Usage:
   build-packages.sh --component desktop --version VERSION --arch amd64|arm64 \
     --bundle PATH [--output DIR] [--release N] [--formats deb,rpm,archlinux]
 
-  build-packages.sh --component node --version VERSION --arch amd64|arm64 \
+  build-packages.sh --component node --version VERSION --arch amd64|arm64|x86 \
     --node-dir DIR [--output DIR] [--release N] [--formats deb,rpm,archlinux]
 EOF
 }
@@ -79,8 +79,9 @@ case "$component" in
   desktop|node) ;;
   *) printf 'Pass --component desktop or --component node.\n' >&2; exit 2 ;;
 esac
-case "$arch" in
-  amd64|arm64) ;;
+case "$component:$arch" in
+  *:amd64|*:arm64) package_arch=$arch ;;
+  node:x86) package_arch=386 ;;
   *) printf 'Unsupported architecture: %s\n' "$arch" >&2; exit 2 ;;
 esac
 [ -n "$version" ] || { printf 'Pass --version.\n' >&2; exit 2; }
@@ -156,7 +157,7 @@ else
 fi
 
 export GULLIX_VERSION="$version"
-export GULLIX_ARCH="$arch"
+export GULLIX_ARCH="$package_arch"
 export GULLIX_RELEASE="$release"
 export GULLIX_STAGE="$stage"
 

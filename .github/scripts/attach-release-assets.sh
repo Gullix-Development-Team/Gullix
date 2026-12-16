@@ -2,6 +2,7 @@
 set -euo pipefail
 
 stage=$(mktemp -d)
+trap 'rm -f -- "$stage/"*; rmdir -- "$stage"' EXIT
 declare -A release_digests
 gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?per_page=100" \
   --jq '.[] | [.name, (.digest // "unknown")] | @tsv' > "$stage/existing-assets"
@@ -23,38 +24,20 @@ attach_package() {
     return
   fi
 
-  local checksum existing checksum_digest existing_checksum
+  local checksum existing
   checksum=$(sha256sum "$source")
   checksum=${checksum%% *}
   existing=${release_digests[$name]:-}
-  if [[ -n "$existing" && "$existing" != "sha256:$checksum" ]]; then
-    echo "::warning::$name already exists with different or unverified bytes. Its release assets were preserved."
+  if [[ -n "$existing" ]]; then
+    if [[ "$existing" != "sha256:$checksum" ]]; then
+      echo "::warning::$name already exists with different or unverified bytes. Its release assets were preserved."
+    fi
     return
   fi
 
-  printf '%s  %s\n' "$checksum" "$name" > "$stage/$name.sha256"
-  existing_checksum=${release_digests[$name.sha256]:-}
-  if [[ -z "$existing" && -n "$existing_checksum" ]]; then
-    checksum_digest=$(sha256sum "$stage/$name.sha256")
-    if [[ "$existing_checksum" != "sha256:${checksum_digest%% *}" ]]; then
-      echo "::error::Existing $name.sha256 does not match the package to upload."
-      failed=1
-      return
-    fi
-  fi
-
-  local files=()
-  if [[ -z "$existing" ]]; then
-    cp "$source" "$stage/$name"
-    files+=("$stage/$name")
-  fi
-  if [[ -z "$existing_checksum" ]]; then
-    files+=("$stage/$name.sha256")
-  fi
-  if (( ${#files[@]} > 0 )); then
-    if ! gh release upload --repo "$GITHUB_REPOSITORY" -- "$RELEASE_TAG" "${files[@]}"; then
-      failed=1
-    fi
+  cp "$source" "$stage/$name"
+  if ! gh release upload --repo "$GITHUB_REPOSITORY" -- "$RELEASE_TAG" "$stage/$name"; then
+    failed=1
   fi
 }
 
@@ -69,11 +52,18 @@ for arch in amd64 arm64; do
   attach_package gullix-tui-windows "Gullix-TUI-$RELEASE_VERSION-windows-$arch-Setup.exe"
   attach_package "docker-tui-$arch" "Gullix-TUI-$RELEASE_VERSION-docker-$arch.tar.gz"
 done
+for extension in tar.gz deb rpm pkg.tar.zst; do
+  attach_package gullix-tui-linux "Gullix-node-$RELEASE_VERSION-linux-x86.$extension"
+done
+attach_package gullix-tui-windows "Gullix-TUI-$RELEASE_VERSION-windows-x86-Setup.exe"
 attach_package gullix-tui-linux "Gullix-node-$RELEASE_VERSION-linux-armv7.tar.gz"
 attach_package gullix-v3s-application "gullix-v3s_${RELEASE_VERSION}-${OPKG_REVISION}_v3s_armv7_glibc.ipk"
 attach_package gullix-v3s-application "Gullix-V3S-$RELEASE_VERSION-$OPKG_REVISION-linux-armv7.tar.gz"
 
 if [[ -d artifacts/android-unsigned ]]; then
   echo 'The unsigned Android APK is available in the android-unsigned workflow artifact for signing.' >> "$GITHUB_STEP_SUMMARY"
+fi
+if ! bash .github/scripts/publish-release-checksums.sh; then
+  failed=1
 fi
 exit "$failed"
