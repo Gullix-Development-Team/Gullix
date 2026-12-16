@@ -1,0 +1,20 @@
+name: Build ESP32-S3 edge-node firmware
+
+on:
+  push:
+    paths:
+      - 'embedded/esp32s3/firmware/**'
+  pull_request:
+    paths:
+      - 'embedded/esp32s3/firmware/**'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.4.1
+          target: esp32s3
+          path: embedded/esp32s3/firmware

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="340" font-family="Noto Sans CJK SC, Droid Sans Fallback, sans-serif">
+<rect width="720" height="340" fill="#ffffff"/>
+<text x="360" y="26" font-size="17" font-weight="bold" text-anchor="middle" fill="#222">二进制体积对比（对数刻度）</text>
+<text x="360" y="46" font-size="12" fill="#666" text-anchor="middle">Go 核心比 MCU 固件大约 30 倍 —— 这是核心塞不进 ESP32 的直观原因之一</text>
+<text x="240" y="86" font-size="13" fill="#333" text-anchor="end">ESP32-S3 固件
+(tdisplay-s3-node.bin)</text>
+<rect x="250" y="70" width="0.0" height="34" fill="#2b6cb0"/>
+<text x="258.0" y="92" font-size="13" fill="#222" font-weight="bold">0.8 MiB</text>
+<text x="240" y="148" font-size="13" fill="#333" text-anchor="end">gullix-init</text>
+<rect x="250" y="132" width="287.0" height="34" fill="#2b6cb0"/>
+<text x="545.0" y="154" font-size="13" fill="#222" font-weight="bold">10.3 MiB</text>
+<text x="240" y="210" font-size="13" fill="#333" text-anchor="end">forwardctl
+(控制客户端)</text>
+<rect x="250" y="194" width="342.4" height="34" fill="#2b6cb0"/>
+<text x="600.4" y="216" font-size="13" fill="#222" font-weight="bold">17.0 MiB</text>
+<text x="240" y="272" font-size="13" fill="#333" text-anchor="end">gullix-core
+(Go 核心)</text>
+<rect x="250" y="256" width="380.0" height="34" fill="#e05d44"/>
+<text x="638.0" y="278" font-size="13" fill="#222" font-weight="bold">23.9 MiB</text>
+</svg>
