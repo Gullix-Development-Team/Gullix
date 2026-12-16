@@ -23,6 +23,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 2ca1cdfd5344e279038c223f58ed511d01ee949f
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: gullix-source/Gullix-core-main/go.mod

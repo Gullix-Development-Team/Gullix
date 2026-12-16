@@ -35,7 +35,7 @@ jobs:
     uses: ./.github/workflows/tui.yml
     with:
       source_tag: ${{ inputs.release_version && format('v{0}', inputs.release_version) || (github.ref_type == 'tag' && github.ref_name) || '' }}
-      source_revision: ${{ github.sha }}
+      source_revision: 2ca1cdfd5344e279038c223f58ed511d01ee949f
   desktop:
     if: inputs.component == 'all' || inputs.component == 'desktop'
     strategy:
@@ -55,6 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 2ca1cdfd5344e279038c223f58ed511d01ee949f
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
@@ -113,6 +114,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 2ca1cdfd5344e279038c223f58ed511d01ee949f
           persist-credentials: false
       - name: Validate Windows ARM64 release tag
         env:
@@ -254,6 +256,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 2ca1cdfd5344e279038c223f58ed511d01ee949f
           persist-credentials: false
       - uses: actions/checkout@v4
         if: inputs.linux_source_tag != ''
@@ -419,6 +422,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 2ca1cdfd5344e279038c223f58ed511d01ee949f
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
@@ -460,6 +464,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 2ca1cdfd5344e279038c223f58ed511d01ee949f
           persist-credentials: false
       - uses: actions/checkout@v4
         if: inputs.docker_source_tag != ''
