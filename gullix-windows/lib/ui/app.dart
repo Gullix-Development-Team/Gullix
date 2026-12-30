@@ -486,10 +486,10 @@ class _GullixShellState extends State<GullixShell> {
                         : const Color(0xFFF0F3F8),
                     borderRadius: BorderRadius.circular(9),
                   ),
-                  child: const Icon(
-                    Icons.window_rounded,
+                  child: Icon(
+                    macOS ? Icons.laptop_mac_rounded : Icons.window_rounded,
                     size: 16,
-                    color: Color(0xFF7B8CA9),
+                    color: const Color(0xFF7B8CA9),
                   ),
                 ),
                 if (!narrow) ...[
@@ -499,7 +499,9 @@ class _GullixShellState extends State<GullixShell> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          c.tr('Windows 客户端', 'Windows client'),
+                          macOS
+                              ? c.tr('Mac 客户端', 'Mac client')
+                              : c.tr('Windows 客户端', 'Windows client'),
                           style: TextStyle(fontSize: 11, color: ink),
                         ),
                         Text(
@@ -507,7 +509,7 @@ class _GullixShellState extends State<GullixShell> {
                             'v$gullixVersion · 开源社区版',
                             'v$gullixVersion · Community edition',
                           ),
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 10,
                             color: Color(0xFF94A0B4),
                           ),

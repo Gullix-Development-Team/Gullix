@@ -53,7 +53,8 @@ Future<void> initializeDesktop(AppController controller) async {
       ),
     );
     _lifecycle!.trayReady = true;
-  } catch (_) {
+  } catch (error) {
+    debugPrint('Gullix tray initialization failed: $error');
     controller.addActivity('托盘图标初始化失败，关闭窗口时将退出程序', error: true);
   }
 }
@@ -62,13 +63,27 @@ class _DesktopLifecycle with WindowListener, TrayListener {
   _DesktopLifecycle(this.controller);
   final AppController controller;
   bool trayReady = false, quitting = false;
-  @override
-  void onWindowClose() async {
-    if (controller.closeToTray && trayReady) {
+
+  Future<void> showMainWindow() async {
+    if (quitting) return;
+    if (await windowManager.isMinimized()) {
+      await windowManager.restore();
+    }
+    await windowManager.show();
+    await windowManager.focus();
+  }
+
+  Future<void> handleCloseRequest() async {
+    if (controller.closeToTray && (trayReady || Platform.isMacOS)) {
       await windowManager.hide();
     } else {
       await quit();
     }
+  }
+
+  @override
+  void onWindowClose() async {
+    await handleCloseRequest();
   }
 
   Future<void> quit() async {
@@ -90,8 +105,7 @@ class _DesktopLifecycle with WindowListener, TrayListener {
 
   @override
   void onTrayIconMouseDown() async {
-    await windowManager.show();
-    await windowManager.focus();
+    await showMainWindow();
   }
 
   @override
@@ -104,8 +118,7 @@ class _DesktopLifecycle with WindowListener, TrayListener {
     if (menuItem.key == 'exit') {
       await quit();
     } else {
-      await windowManager.show();
-      await windowManager.focus();
+      await showMainWindow();
     }
   }
 }
@@ -130,7 +143,13 @@ Future<void> maximizeWindow() async {
   }
 }
 
-Future<void> closeWindow() => windowManager.close();
+Future<void> closeWindow() async {
+  if (_lifecycle != null) {
+    await _lifecycle!.handleCloseRequest();
+  } else {
+    await windowManager.close();
+  }
+}
 
 Future<void> revealWindowForApproval() async {
   if (_lifecycle == null || _lifecycle!.quitting) return;
